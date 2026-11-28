@@ -177,6 +177,17 @@ export interface Site {
   ground: TerrainKind;
 }
 
+/** Service line kinds: two electrical circuits and four plumbing lines. */
+export type MepKind = 'power' | 'lighting' | 'cold' | 'hot' | 'drain' | 'vent';
+
+/** A drawn electrical cable or plumbing pipe run (plan polyline on a level). */
+export interface MepRun {
+  id: string;
+  levelId: string;
+  kind: MepKind;
+  points: Vec2[];
+}
+
 export interface Project {
   version: 1;
   name: string;
@@ -189,13 +200,14 @@ export interface Project {
   terrain: TerrainStroke[];
   dimensions: Dimension[];
   labels: Label[];
+  mep: MepRun[];
   site: Site;
 }
 
 export type UnitSystem = 'hybrid' | 'metric' | 'imperial';
 export type Currency = 'MVR' | 'USD';
 
-export type SelectionKind = 'wall' | 'opening' | 'room' | 'item' | 'plant' | 'dimension' | 'label' | 'terrain';
+export type SelectionKind = 'wall' | 'opening' | 'room' | 'item' | 'plant' | 'dimension' | 'label' | 'terrain' | 'mep';
 
 export interface Selection {
   kind: SelectionKind;

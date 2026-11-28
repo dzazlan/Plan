@@ -100,6 +100,7 @@ export function emptyProject(name = 'Untitled plan'): Project {
     terrain: [],
     dimensions: [],
     labels: [],
+    mep: [],
     site: { lat: 4.1755, lng: 73.5093, northAngle: 0, plot: [], setback: 1.5, ground: 'sand' },
   };
 }
@@ -121,6 +122,7 @@ export function normalizeProject(raw: unknown): Project {
     terrain: p.terrain ?? [],
     dimensions: p.dimensions ?? [],
     labels: p.labels ?? [],
+    mep: Array.isArray(p.mep) ? p.mep.filter((r) => r && Array.isArray(r.points) && r.points.length >= 2).map((r) => ({ ...r, kind: (['power', 'lighting', 'cold', 'hot', 'drain', 'vent'] as const).includes(r.kind) ? r.kind : 'power' })) : [],
     site: { ...base.site, ...(p.site ?? {}) },
   };
 }

@@ -86,7 +86,7 @@ export default function BuildPanel() {
   const ui = useUI();
   const levelId = useActiveLevelId();
   const levels = [...project.levels].sort((a, b) => b.elevation - a.elevation);
-  const structure = CATALOG.filter((c) => c.group === 'build');
+  const structure = CATALOG.filter((c) => c.group === 'build' && !c.hidden);
 
   const placeOpening = (k: OpeningKind) => {
     ui.set({ placeOpening: k, tool: 'opening', selection: null });

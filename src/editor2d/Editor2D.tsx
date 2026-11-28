@@ -7,7 +7,9 @@ import { useSettings, useUI } from '../store/uiStore';
 import { createItem, groupMembers, moveJoinedEndpoint, useActiveLevelId } from '../store/actions';
 import { wallSnapOn, wallSnapPose } from '../furniture/placement';
 import { favoriteById } from '../store/favorites';
-import type { Item, Plant, Project, Room, TerrainStroke, Vec2, Wall, Dimension, Label, Opening } from '../core/types';
+import { MEP_KINDS } from '../mep/mep';
+import { MepLayer } from './mepLayer';
+import type { MepRun, Item, Plant, Project, Room, TerrainStroke, Vec2, Wall, Dimension, Label, Opening } from '../core/types';
 import { add, boundsOf, dist, norm, perp, polygonCentroid, projectOnWall, rotate, scale as sc, snap, sub, uid, wallLength, wallOutline, wallPointAt } from '../core/geometry';
 import { formatLength, formatAngle, parseLength } from '../core/units';
 import { makeItem, makeOpening, makeRoom, makeWall, OPENING_DEFAULTS, rectWalls } from '../core/factory';
@@ -85,6 +87,7 @@ export default function Editor2D() {
   const tool = useUI((s) => s.tool);
   const selection = useUI((s) => s.selection);
   const multi = useUI((s) => s.multi);
+  const mepKind = useUI((s) => s.mepKind);
   const overlay = useUI((s) => s.overlay);
   const levelId = useActiveLevelId();
   const ui = useUI.getState;
@@ -267,6 +270,10 @@ export default function Editor2D() {
     ui().select({ kind: 'label', id: l.id });
     drag.current = { type: 'label-move', id: l.id, grab: sub(pointer()!, l), moved: false };
   };
+  const onMepDown = (r: MepRun) => (e: KEvt) => {
+    if (!canSelect || !begin(e)) return;
+    ui().select({ kind: 'mep', id: r.id });
+  };
   const onDimDown = (d: Dimension) => (e: KEvt) => {
     if (!canSelect || !begin(e)) return;
     ui().select({ kind: 'dimension', id: d.id });
@@ -338,6 +345,12 @@ export default function Editor2D() {
         const s = doSnap(raw);
         drag.current = { type: 'rect', start: s.p };
         setDraft({ pts: [], rect: { a: s.p, b: s.p } });
+        return;
+      }
+      case 'mep': {
+        const s = doSnap(raw, { anchor: last, extra: [...draft.pts, ...mepAnchors()] });
+        if (last && dist(last, s.p) < 0.02) return;
+        setDraft({ pts: [...draft.pts, s.p] });
         return;
       }
       case 'room': {
@@ -469,6 +482,16 @@ export default function Editor2D() {
     ui().set({ selection: { kind: 'room', id: r.id }, tool: 'select' });
   };
 
+  const finishMep = (pts: Vec2[]) => {
+    setDraft({ pts: [] });
+    if (pts.length < 2) return;
+    const run: MepRun = { id: uid('mep'), levelId, kind: ui().mepKind, points: pts };
+    mutate((p) => {
+      p.mep.push(run);
+    });
+  };
+  const mepAnchors = () => items.map((i) => ({ x: i.x, y: i.y }));
+
   const onMove = () => {
     const st = stageRef.current!;
     const sp = st.getPointerPosition();
@@ -480,6 +503,7 @@ export default function Editor2D() {
 
     if (!d) {
       if (tool === 'wall' || tool === 'arc' || tool === 'room') setHover(doSnap(raw, { anchor: last, extra: draft.pts }));
+      else if (tool === 'mep') setHover(doSnap(raw, { anchor: last, extra: [...draft.pts, ...mepAnchors()] }));
       else if (tool === 'rect' || tool === 'measure') setHover(doSnap(raw, { toWalls: tool === 'measure' }));
       else if (tool === 'dimension') setHover(doSnap(raw, { anchor: draft.dimA, toWalls: true }));
       else if (tool === 'opening') {
@@ -752,6 +776,7 @@ export default function Editor2D() {
     if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > 8) return;
     if (tool === 'wall' || tool === 'arc') setDraft({ pts: [] });
     if (tool === 'room' && draft.pts.length >= 3) finishRoom(draft.pts);
+    if (tool === 'mep') finishMep(draft.pts);
   };
 
   const onWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
@@ -799,6 +824,7 @@ export default function Editor2D() {
       }
       if (e.key === 'Enter') {
         if (t === 'room' && draft.pts.length >= 3) finishRoom(draft.pts);
+        else if (t === 'mep') finishMep(draft.pts);
         else if (t === 'wall' || t === 'arc') setDraft({ pts: [] });
       }
       if (e.key === 'Backspace' && draft.pts.length) {
@@ -973,6 +999,16 @@ export default function Editor2D() {
                   clearance={settings.showClearance}
                 />
               ))}
+            <MepLayer
+              runs={project.mep.filter((r) => r.levelId === levelId)}
+              items={items}
+              scale={s}
+              selectedId={selection?.kind === 'mep' ? selection.id : undefined}
+              showElectrical={settings.showElectrical || tool === 'mep'}
+              showPlumbing={settings.showPlumbing || tool === 'mep'}
+              interactive={tool === 'select'}
+              onDown={onMepDown}
+            />
             <Group opacity={isGroundLevel ? 1 : 0.35} listening={isGroundLevel}>
               {project.plants.map((pl) => (
                 <PlantShape key={pl.id} plant={pl} scale={s} selected={selection?.kind === 'plant' && selection.id === pl.id} onDown={onPlantDown(pl)} />
@@ -1086,6 +1122,9 @@ export default function Editor2D() {
             )}
 
             {/* tool previews */}
+            {tool === 'mep' && draft.pts.length > 0 && (
+              <Line points={flat(hp ? [...draft.pts, hp] : draft.pts)} stroke={MEP_KINDS[mepKind].color} strokeWidth={2.5 / s} dash={MEP_KINDS[mepKind].dash?.map((v) => v / s)} />
+            )}
             {(tool === 'wall' || tool === 'arc' || tool === 'room') && draft.pts.length > 0 && (
               <Line points={flat(draft.pts)} stroke={SEL} strokeWidth={2 / s} dash={tool === 'room' ? [6 / s, 4 / s] : undefined} />
             )}
@@ -1252,6 +1291,7 @@ const HINTS: Record<string, string> = {
   arc: 'Click start, click end, then move to bend and click to set the curve',
   rect: 'Drag to draw a rectangular room with four walls',
   room: 'Click the room corners · click the first point or press Enter to close',
+  mep: 'Click along the route · snaps to fixtures and points · double-click or Enter to finish · Backspace removes the last point',
   opening: 'Click on a wall to cut the opening · then drag it along the wall',
   item: 'Click to place the item',
   dimension: 'Click two points to add a dimension line · drag it later to offset',

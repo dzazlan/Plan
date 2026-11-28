@@ -1,13 +1,15 @@
-import { Copy, FlipHorizontal, RotateCw, Trash2, X } from 'lucide-react';
+import { Copy, FlipHorizontal, Trash2, X } from 'lucide-react';
 import { useProject, mutate } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
 import { deleteSelection, duplicateSelection, moveJoinedEndpoint } from '../store/actions';
-import type { FloorMaterialId, OpeningKind, PlantSpecies, Project, TerrainKind, WallMaterialId } from '../core/types';
+import type { MepKind, FloorMaterialId, OpeningKind, PlantSpecies, Project, TerrainKind, WallMaterialId } from '../core/types';
 import { FLOOR_MATERIALS, TERRAIN_KINDS, WALL_MATERIALS, COLOR_SWATCHES } from '../core/materials';
 import { OPENING_DEFAULTS } from '../core/factory';
 import { PLANTS, PLANTS_BY_ID, catalogEntry } from '../core/catalog';
 import { dist, polygonArea, polygonPerimeter, wallLength, norm, sub, add, scale as sc } from '../core/geometry';
 import { formatArea, formatLength } from '../core/units';
+import { ItemInspector } from './ItemInspector';
+import { MEP_KINDS, MEP_ORDER, runLength } from '../mep/mep';
 import { ColorInput, Field, LengthInput, NumberInput, Select, TextInput, Toggle } from './common';
 
 function Swatches({ value, onChange }: { value: string; onChange: (c: string) => void }) {
@@ -164,38 +166,8 @@ export default function Inspector() {
     const it = project.items.find((x) => x.id === sel.id);
     if (!it) return null;
     const c = catalogEntry(it.catalogId);
-    const upd = (fn: (x: NonNullable<typeof it>) => void) =>
-      edit((p) => {
-        const x = p.items.find((y) => y.id === it.id);
-        if (x) fn(x);
-      });
     title = it.name ?? c.name;
-    body = (
-      <>
-        <div className="grid grid-cols-3 gap-2">
-          <LengthInput label="Width" value={it.width} onChange={(v) => upd((x) => (x.width = Math.max(0.02, v)))} />
-          <LengthInput label="Depth" value={it.depth} onChange={(v) => upd((x) => (x.depth = Math.max(0.02, v)))} />
-          <LengthInput label="Height" value={it.height} onChange={(v) => upd((x) => (x.height = Math.max(0.01, v)))} />
-          <LengthInput label="Elevation" value={it.elevation} onChange={(v) => upd((x) => (x.elevation = v))} />
-          <NumberInput label="Rotation" suffix="°" value={Math.round(((((it.rotation * 180) / Math.PI) % 360) + 360) % 360)} onChange={(v) => upd((x) => (x.rotation = (v * Math.PI) / 180))} />
-          <div className="flex items-end">
-            <button onClick={() => upd((x) => (x.rotation += Math.PI / 2))} className="flex w-full items-center justify-center gap-1 rounded-md border border-slate-300 py-1 text-xs hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800" title="Rotate 90°">
-              <RotateCw size={13} /> 90°
-            </button>
-          </div>
-          <LengthInput label="X" min={-1e6} value={it.x} onChange={(v) => upd((x) => (x.x = v))} />
-          <LengthInput label="Y" min={-1e6} value={it.y} onChange={(v) => upd((x) => (x.y = v))} />
-        </div>
-        <ColorInput label="Colour / material" value={it.color} onChange={(col) => upd((x) => (x.color = col))} />
-        <Swatches value={it.color} onChange={(col) => upd((x) => (x.color = col))} />
-        <Select
-          label="Level"
-          value={it.levelId}
-          options={project.levels.map((l) => ({ value: l.id, label: l.name }))}
-          onChange={(v) => upd((x) => (x.levelId = v))}
-        />
-      </>
-    );
+    body = <ItemInspector item={it} project={project} />;
   } else if (sel.kind === 'plant') {
     const pl = project.plants.find((x) => x.id === sel.id);
     if (!pl) return null;
@@ -249,6 +221,37 @@ export default function Inspector() {
             })
           }
         />
+      </>
+    );
+  } else if (sel.kind === 'mep') {
+    const r = project.mep.find((x) => x.id === sel.id);
+    if (!r) return null;
+    const def = MEP_KINDS[r.kind];
+    title = def.label;
+    body = (
+      <>
+        <Select<MepKind>
+          label="Line type"
+          value={r.kind}
+          options={MEP_ORDER.map((k) => ({ value: k, label: MEP_KINDS[k].label }))}
+          onChange={(k) =>
+            edit((p) => {
+              const x = p.mep.find((y) => y.id === r.id);
+              if (x) x.kind = k;
+            })
+          }
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Run length">
+            <div className="py-1 text-sm font-medium text-slate-700 dark:text-slate-200">{formatLength(runLength(r), units)}</div>
+          </Field>
+          <Field label="Bends">
+            <div className="py-1 text-sm text-slate-700 dark:text-slate-200">{Math.max(0, r.points.length - 2)}</div>
+          </Field>
+        </div>
+        <p className="text-[11px] text-slate-500">
+          {def.size}. Drops to sockets and fixture tails are added in the estimate automatically.
+        </p>
       </>
     );
   } else if (sel.kind === 'terrain') {

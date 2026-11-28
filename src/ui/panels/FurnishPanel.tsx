@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Search, Upload, Box } from 'lucide-react';
+import { Search, Upload, Box, ChevronRight, X } from 'lucide-react';
 import { CATALOG, CUSTOM_MODEL_ID, type CatalogEntry, type CatalogGroup } from '../../core/catalog';
 import { useUI } from '../../store/uiStore';
-import { thumbnailFor } from '../../view3d/thumbnails';
-import { Section, Segmented } from '../common';
+import { thumbnailFor, thumbnailForItem } from '../../view3d/thumbnails';
+import { FURN_CATEGORIES } from '../../furniture/registry';
+import { useFavorites, type Favorite } from '../../store/favorites';
+import { Section } from '../common';
 import { importModelFile } from '../../io/importModel';
 import { allModels, type StoredModel } from '../../io/modelStore';
 import { useProject, mutate, getProject } from '../../store/projectStore';
@@ -46,19 +48,75 @@ export function CatalogTile({ entry }: { entry: CatalogEntry }) {
   );
 }
 
-const GROUPS: { value: CatalogGroup; label: string }[] = [
-  { value: 'home', label: 'Home' },
-  { value: 'office', label: 'Office' },
-  { value: 'outdoor', label: 'Outdoor' },
-  { value: 'lighting', label: 'Lights' },
-];
+const OPEN_KEY = 'fps.furnish.open.v1';
+const loadOpen = (): Record<string, boolean> => {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '{}') ?? {};
+  } catch {
+    return {};
+  }
+};
+
+const OTHER: Record<CatalogGroup, string> = { home: 'More home items', office: 'Office', outdoor: 'Outdoor & garden', lighting: 'More lights', build: 'Structure' };
+
+function FavoriteTile({ fav }: { fav: Favorite }) {
+  const tool = useUI((s) => s.tool);
+  const placing = useUI((s) => s.placeCatalogId);
+  const remove = useFavorites((s) => s.remove);
+  const ref = `fav:${fav.id}`;
+  const active = tool === 'item' && placing === ref;
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    let alive = true;
+    thumbnailForItem(fav.item).then((u) => alive && setSrc(u));
+    return () => {
+      alive = false;
+    };
+  }, [fav]);
+  return (
+    <div className={`group relative flex flex-col overflow-hidden rounded-lg border ${active ? 'border-cyan-500 ring-1 ring-cyan-500' : 'border-slate-200 dark:border-slate-700'}`}>
+      <button
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData('application/x-fps', JSON.stringify({ type: 'favorite', id: fav.id }));
+          e.dataTransfer.effectAllowed = 'copy';
+        }}
+        onClick={() => useUI.getState().set({ tool: active ? 'select' : 'item', placeCatalogId: ref, placeModelId: undefined, selection: null })}
+        className="text-left"
+        title={`${fav.name}: click then click the plan, or drag it in`}
+      >
+        <div className="aspect-square w-full bg-gradient-to-b from-rose-50 to-slate-100 p-1 dark:from-slate-800 dark:to-slate-900">
+          {src ? <img src={src} alt="" className="h-full w-full object-contain" draggable={false} /> : <div className="h-full w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800" />}
+        </div>
+        <div className="truncate px-1.5 py-1 text-[10.5px] font-medium text-slate-700 dark:text-slate-200">{fav.name}</div>
+      </button>
+      <button onClick={() => remove(fav.id)} className="absolute right-0.5 top-0.5 hidden rounded bg-white/90 p-0.5 text-slate-500 hover:text-red-600 group-hover:block dark:bg-slate-900/90" title="Remove favourite">
+        <X size={12} />
+      </button>
+    </div>
+  );
+}
+
+function Collapsible({ id, title, count, open, onToggle, children }: { id: string; title: string; count: number; open: boolean; onToggle: (id: string) => void; children: React.ReactNode }) {
+  return (
+    <div className="border-b border-slate-200 dark:border-slate-800">
+      <button onClick={() => onToggle(id)} className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/60" aria-expanded={open}>
+        <ChevronRight size={14} className={`shrink-0 transition ${open ? 'rotate-90' : ''}`} />
+        <span className="flex-1">{title}</span>
+        <span className="rounded-full bg-slate-100 px-1.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800">{count}</span>
+      </button>
+      {open && <div className="grid grid-cols-3 gap-1.5 px-3 pb-3">{children}</div>}
+    </div>
+  );
+}
 
 export default function FurnishPanel() {
-  const [group, setGroup] = useState<CatalogGroup>('home');
   const [q, setQ] = useState('');
+  const [open, setOpen] = useState<Record<string, boolean>>(() => ({ 'Maldivian Joali & Outdoor Seating': true, favorites: true, ...loadOpen() }));
   const [models, setModels] = useState<StoredModel[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const items = useProject((s) => s.project.items);
+  const favorites = useFavorites((s) => s.list);
 
   useEffect(() => {
     allModels()
@@ -66,15 +124,27 @@ export default function FurnishPanel() {
       .catch(() => setModels([]));
   }, [items.length]);
 
-  const list = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return CATALOG.filter((c) => c.group !== 'build' && (s ? `${c.name} ${c.category} ${c.tags ?? ''}`.toLowerCase().includes(s) : c.group === group));
-  }, [q, group]);
-  const cats = useMemo(() => {
-    const m = new Map<string, CatalogEntry[]>();
-    for (const c of list) m.set(c.category, [...(m.get(c.category) ?? []), c]);
-    return [...m.entries()];
-  }, [list]);
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const n = { ...o, [id]: !o[id] };
+      try {
+        localStorage.setItem(OPEN_KEY, JSON.stringify(n));
+      } catch {
+        /* ignore */
+      }
+      return n;
+    });
+
+  const s = q.trim().toLowerCase();
+  const match = (c: CatalogEntry) => !s || `${c.name} ${c.category} ${c.tags ?? ''}`.toLowerCase().includes(s);
+  const sections = useMemo(() => {
+    const out: { id: string; title: string; entries: CatalogEntry[] }[] = [];
+    for (const cat of FURN_CATEGORIES) out.push({ id: cat, title: cat, entries: CATALOG.filter((c) => c.furnCategory === cat && match(c)) });
+    for (const g of ['home', 'outdoor', 'office', 'lighting'] as CatalogGroup[])
+      out.push({ id: `other-${g}`, title: OTHER[g], entries: CATALOG.filter((c) => !c.generated && !c.hidden && c.group === g && match(c)) });
+    return out.filter((x) => x.entries.length);
+  }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
+  const favs = favorites.filter((f) => !s || f.name.toLowerCase().includes(s));
 
   const onFiles = async (files: FileList | null) => {
     if (!files) return;
@@ -109,22 +179,26 @@ export default function FurnishPanel() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.stopPropagation()}
-            placeholder="Search furniture…"
+            placeholder="Search furniture, fittings, joali…"
             className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-7 pr-2 text-sm outline-none focus:border-cyan-500 dark:border-slate-600 dark:bg-slate-900"
           />
         </div>
-        {!q && <Segmented value={group} options={GROUPS} onChange={setGroup} />}
       </div>
-      {cats.map(([cat, entries]) => (
-        <Section key={cat} title={cat}>
-          <div className="grid grid-cols-3 gap-1.5">
-            {entries.map((c) => (
-              <CatalogTile key={c.id} entry={c} />
-            ))}
-          </div>
-        </Section>
+      {favs.length > 0 && (
+        <Collapsible id="favorites" title="My Favorites" count={favs.length} open={!!s || !!open.favorites} onToggle={toggle}>
+          {favs.map((f) => (
+            <FavoriteTile key={f.id} fav={f} />
+          ))}
+        </Collapsible>
+      )}
+      {sections.map((sec) => (
+        <Collapsible key={sec.id} id={sec.id} title={sec.title} count={sec.entries.length} open={!!s || !!open[sec.id]} onToggle={toggle}>
+          {sec.entries.map((c) => (
+            <CatalogTile key={c.id} entry={c} />
+          ))}
+        </Collapsible>
       ))}
-      {cats.length === 0 && <p className="p-4 text-sm text-slate-500">Nothing matches “{q}”.</p>}
+      {sections.length === 0 && favs.length === 0 && <p className="p-4 text-sm text-slate-500">Nothing matches “{q}”.</p>}
 
       <Section title="Import your own 3D model">
         <label

@@ -64,15 +64,17 @@ function Building({ project, cutaway, showCeilings }: { project: Project; cutawa
   const cache = useMemo(() => new SceneCache(), []);
   const activeId = useActiveLevelId();
   const [asyncTick, setAsyncTick] = useState(0);
+  const showElectrical = useSettings((s) => s.showElectrical);
+  const showPlumbing = useSettings((s) => s.showPlumbing);
   const { invalidate } = useThree();
   const group = useMemo(() => {
     const active = project.levels.find((l) => l.id === activeId);
     const visible = new Set(project.levels.filter((l) => !cutaway || !active || l.elevation <= active.elevation + 0.01).map((l) => l.id));
-    const g = buildBuilding(project, cache, { visibleLevels: visible, showCeilings, onAsyncLoad: () => setAsyncTick((t) => t + 1) });
+    const g = buildBuilding(project, cache, { visibleLevels: visible, showCeilings, showElectrical, showPlumbing, onAsyncLoad: () => setAsyncTick((t) => t + 1) });
     cache.sweep();
     return g;
     // asyncTick forces a re-render once imported models finish loading
-  }, [project, cache, activeId, cutaway, showCeilings, asyncTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, cache, activeId, cutaway, showCeilings, asyncTick, showElectrical, showPlumbing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Animated parts (fan rotors, swinging joali) carry userData.anim from their generator.
   const animated = useMemo(() => {

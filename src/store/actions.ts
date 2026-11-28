@@ -50,6 +50,9 @@ function removeFrom(p: Project, sel: Selection) {
     case 'terrain':
       p.terrain = p.terrain.filter((r) => r.id !== sel.id);
       break;
+    case 'mep':
+      p.mep = p.mep.filter((r) => r.id !== sel.id);
+      break;
   }
 }
 
@@ -179,6 +182,7 @@ export function deleteLevel(id: string) {
     d.items = d.items.filter((w) => w.levelId !== id);
     d.dimensions = d.dimensions.filter((w) => w.levelId !== id);
     d.labels = d.labels.filter((w) => w.levelId !== id);
+    d.mep = d.mep.filter((w) => w.levelId !== id);
   });
   useUI.getState().set({ activeLevelId: getProject().levels[0].id, selection: null });
 }

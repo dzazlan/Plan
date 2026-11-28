@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Currency, OpeningKind, PlantSpecies, Selection, TerrainKind, UnitSystem, Vec2 } from '../core/types';
+import type { Currency, MepKind, OpeningKind, PlantSpecies, Selection, TerrainKind, UnitSystem, Vec2 } from '../core/types';
 
 export type Tool =
   | 'select'
@@ -15,10 +15,11 @@ export type Tool =
   | 'measure'
   | 'plant'
   | 'terrain'
-  | 'erase-terrain';
+  | 'erase-terrain'
+  | 'mep';
 
 export type ViewMode = '2d' | '3d' | 'split' | 'map';
-export type SidebarTab = 'build' | 'furnish' | 'garden' | 'map' | 'scan' | 'estimate';
+export type SidebarTab = 'build' | 'furnish' | 'services' | 'garden' | 'map' | 'scan' | 'estimate';
 export type CameraMode = 'orbit' | 'walk';
 
 export interface TraceOverlay {
@@ -39,6 +40,7 @@ interface UIState {
   placeCatalogId: string;
   placeModelId?: string;
   placePlant: PlantSpecies;
+  mepKind: MepKind;
   terrainKind: TerrainKind;
   brushRadius: number;
   selection: Selection | null;
@@ -73,6 +75,7 @@ export const useUI = create<UIState>((set, get) => ({
   placeOpening: 'door-single',
   placeCatalogId: 'sofa-classic-3',
   placePlant: 'coconut',
+  mepKind: 'power',
   terrainKind: 'grass',
   brushRadius: 1,
   selection: null,
@@ -117,6 +120,8 @@ export interface Settings {
   showDimensions: boolean;
   showGhost: boolean;
   showClearance: boolean;
+  showElectrical: boolean;
+  showPlumbing: boolean;
   mapProvider: 'esri' | 'google';
   googleKey: string;
   month: number;
@@ -141,6 +146,8 @@ const DEFAULT_SETTINGS: Settings = {
   showDimensions: true,
   showGhost: true,
   showClearance: false,
+  showElectrical: true,
+  showPlumbing: true,
   mapProvider: 'esri',
   googleKey: '',
   month: 3,

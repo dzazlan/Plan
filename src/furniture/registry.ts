@@ -11,6 +11,7 @@ import { KITCHEN } from './gen/kitchen';
 import { BATHROOM } from './gen/bathroom';
 import { FITTINGS } from './gen/fittings';
 import { JOALI } from './gen/joali';
+import { SERVICES } from './gen/services';
 
 export const FURN_CATEGORIES: FurnCategory[] = [
   'Maldivian Joali & Outdoor Seating',
@@ -26,7 +27,7 @@ export const FURN_CATEGORIES: FurnCategory[] = [
   'Stairs',
 ];
 
-export const GENERATORS: Generator[] = [...JOALI, ...SOFAS, ...CHAIRS, ...TABLES, ...BEDS, ...STORAGE, ...MEDIA, ...KITCHEN, ...BATHROOM, ...FITTINGS, ...STAIRS];
+export const GENERATORS: Generator[] = [...JOALI, ...SOFAS, ...CHAIRS, ...TABLES, ...BEDS, ...STORAGE, ...MEDIA, ...KITCHEN, ...BATHROOM, ...FITTINGS, ...SERVICES, ...STAIRS];
 
 export const GEN_BY_ID: Record<string, Generator> = Object.fromEntries(GENERATORS.map((g) => [g.id, g]));
 
