@@ -267,11 +267,14 @@ export default function Editor2D() {
   };
 
   // ----- stage events
+  /** Screen positions of the last two presses, so a double-click only counts when both hit the same spot. */
+  const downs = useRef<[Vec2 | null, Vec2 | null]>([null, null]);
   const onDown = (e: KEvt) => {
     const ev = e.evt as MouseEvent;
     const st = stageRef.current!;
     const sp = st.getPointerPosition();
     if (!sp) return;
+    downs.current = [downs.current[1], { x: sp.x, y: sp.y }];
     const isMiddle = 'button' in ev && ev.button === 1;
     const isRight = 'button' in ev && ev.button === 2;
     if (isMiddle || keys.current.space || tool === 'pan' || (isRight && !draft.pts.length && !draft.arc && !draft.dimA)) {
@@ -343,6 +346,7 @@ export default function Editor2D() {
         }
         const kind = ui().placeOpening;
         const d = OPENING_DEFAULTS[kind];
+      if (!d) return;
         const L = wallLength(hit.wall);
         const half = d.width / 2 / L;
         const t = Math.min(1 - half, Math.max(half, hit.t));
@@ -724,6 +728,9 @@ export default function Editor2D() {
   };
 
   const onDbl = () => {
+    // Konva fires dblclick for any two quick clicks; only treat it as "finish" when both clicks hit the same spot
+    const [a, b] = downs.current;
+    if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > 8) return;
     if (tool === 'wall' || tool === 'arc') setDraft({ pts: [] });
     if (tool === 'room' && draft.pts.length >= 3) finishRoom(draft.pts);
   };
