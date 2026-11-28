@@ -2,6 +2,7 @@ import { uid } from './geometry';
 import { catalogEntry } from './catalog';
 import type { Item, Level, Opening, OpeningKind, Project, Room, Vec2, Wall } from './types';
 import { WALL_MATERIALS } from './materials';
+import { DEFAULT_STRUCTURE, normalizeColumns, normalizeRoofs, normalizeStructure } from '../structure/spec';
 
 export const OPENING_DEFAULTS: Record<OpeningKind, { name: string; width: number; height: number; sill: number }> = {
   'door-single': { name: 'Single door', width: 0.9, height: 2.1, sill: 0 },
@@ -101,6 +102,9 @@ export function emptyProject(name = 'Untitled plan'): Project {
     dimensions: [],
     labels: [],
     mep: [],
+    columns: [],
+    roofs: [],
+    structure: { ...DEFAULT_STRUCTURE },
     site: { lat: 4.1755, lng: 73.5093, northAngle: 0, plot: [], setback: 1.5, ground: 'sand' },
   };
 }
@@ -137,6 +141,9 @@ export function normalizeProject(raw: unknown): Project {
             days: typeof r.days === 'number' && Number.isFinite(r.days) ? r.days : null,
           }))
       : undefined,
+    columns: normalizeColumns(p.columns),
+    roofs: normalizeRoofs(p.roofs),
+    structure: normalizeStructure(p.structure),
     site: { ...base.site, ...(p.site ?? {}) },
   };
 }

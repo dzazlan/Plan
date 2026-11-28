@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export const PRICE_SOURCE = 'https://price.mv/category/construction-materials';
 
-export type PriceCategory = 'Cement & concrete' | 'Blocks & masonry' | 'Sand & aggregates' | 'Steel & roofing' | 'Tiles & finishes' | 'Paint' | 'Gypsum & boards' | 'Glass & timber' | 'Electrical' | 'Plumbing';
+export type PriceCategory = 'Cement & concrete' | 'Blocks & masonry' | 'Structure & frames' | 'Sand & aggregates' | 'Steel & roofing' | 'Tiles & finishes' | 'Paint' | 'Gypsum & boards' | 'Glass & timber' | 'Electrical' | 'Plumbing';
 
 export interface PriceItem {
   id: string;
@@ -31,6 +31,12 @@ export const BASELINE_PRICES: PriceItem[] = [
   { id: 'binding-wire', name: 'Binding wire', unit: 'kg', price: 32, category: 'Steel & roofing' },
   { id: 'roof-sheet', name: 'Colour-coated roofing sheet 0.47 mm', unit: 'm²', price: 175, category: 'Steel & roofing' },
   { id: 'roof-truss', name: 'Light-gauge steel roof truss', unit: 'm²', price: 420, category: 'Steel & roofing' },
+  { id: 'excavation', name: 'Excavation & backfill', unit: 'm³', price: 120, category: 'Structure & frames' },
+  { id: 'formwork', name: 'Formwork / shuttering (plywood, reused)', unit: 'm²', price: 85, category: 'Structure & frames' },
+  { id: 'door-frame', name: 'Timber door frame (set)', unit: 'pc', price: 1250, category: 'Structure & frames' },
+  { id: 'window-frame', name: 'Window frame (aluminium / timber)', unit: 'pc', price: 850, category: 'Structure & frames' },
+  { id: 'roof-tile', name: 'Clay roof tiles (laid)', unit: 'm²', price: 260, category: 'Steel & roofing' },
+  { id: 'waterproofing', name: 'Roof waterproofing membrane', unit: 'm²', price: 95, category: 'Steel & roofing' },
   { id: 'floor-tile', name: 'Porcelain floor tile 600×600', unit: 'm²', price: 195, category: 'Tiles & finishes' },
   { id: 'wall-tile', name: 'Ceramic wall tile 300×600', unit: 'm²', price: 165, category: 'Tiles & finishes' },
   { id: 'tile-adhesive', name: 'Tile adhesive (20 kg bag)', unit: 'bag', price: 135, category: 'Tiles & finishes' },

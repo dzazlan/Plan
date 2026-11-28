@@ -4,7 +4,7 @@ import { Html, Line, OrbitControls, Sky, Stars } from '@react-three/drei';
 import * as THREE from 'three';
 import { create } from 'zustand';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import { Building2, Eye, Footprints, Layers, Lightbulb, Orbit, Ruler, Sun } from 'lucide-react';
+import { Building2, Eye, Footprints, Home, Layers, Lightbulb, Orbit, Ruler, ScanEye, Sun } from 'lucide-react';
 import { useProject, getProject } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
 import { useActiveLevelId } from '../store/actions';
@@ -18,6 +18,7 @@ import { paintGround, type GroundInfo } from './ground';
 import { plantGeometry, plantMaterial } from './builders/plants';
 import { PLANTS } from '../core/catalog';
 import { patternTexture } from './materials3d';
+import PhaseBar from '../ui/PhaseBar';
 
 /** Project snapshot for the 3D view, throttled while the user drags in 2D. */
 function useDeferredProject(): Project {
@@ -68,15 +69,17 @@ function Building({ project, cutaway, showCeilings }: { project: Project; cutawa
   const mepTab = useUI((s) => s.sidebarTab === 'services' && s.sidebarOpen);
   const showElectrical = useSettings((s) => s.showElectrical) && mepTab;
   const showPlumbing = useSettings((s) => s.showPlumbing) && mepTab;
+  const phase = useUI((s) => s.phase);
+  const showRoofs = useUI((s) => s.showRoofs);
   const { invalidate } = useThree();
   const group = useMemo(() => {
     const active = project.levels.find((l) => l.id === activeId);
     const visible = new Set(project.levels.filter((l) => !cutaway || !active || l.elevation <= active.elevation + 0.01).map((l) => l.id));
-    const g = buildBuilding(project, cache, { visibleLevels: visible, showCeilings, showElectrical, showPlumbing, onAsyncLoad: () => setAsyncTick((t) => t + 1) });
+    const g = buildBuilding(project, cache, { visibleLevels: visible, showCeilings, showElectrical, showPlumbing, phase, showRoofs, onAsyncLoad: () => setAsyncTick((t) => t + 1) });
     cache.sweep();
     return g;
     // asyncTick forces a re-render once imported models finish loading
-  }, [project, cache, activeId, cutaway, showCeilings, asyncTick, showElectrical, showPlumbing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, cache, activeId, cutaway, showCeilings, asyncTick, showElectrical, showPlumbing, phase, showRoofs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Animated parts (fan rotors, swinging joali) carry userData.anim from their generator.
   const animated = useMemo(() => {
@@ -144,16 +147,19 @@ function Ground({ project }: { project: Project }) {
     return { ...ref.current };
   }, [project.terrain, project.site, project.walls, project.plants, project.items]); // eslint-disable-line react-hooks/exhaustive-deps
   const far = useMemo(() => patternTexture(`terrain-${project.site.ground}`, undefined, 200), [project.site.ground]);
+  const phase = useUI((s) => s.phase);
+  const xray = useUI((s) => s.xrayGround) || phase === 'foundation' || phase === 'pillars';
+  const op = xray ? 0.32 : 1;
   useEffect(() => () => ref.current?.texture.dispose(), []);
   return (
     <group name="ground">
       <mesh rotation-x={-Math.PI / 2} position={[info.center.x, -0.004, info.center.y]} receiveShadow>
         <planeGeometry args={[info.extent, info.extent]} />
-        <meshStandardMaterial map={info.texture} roughness={0.95} />
+        <meshStandardMaterial key={xray ? 'x' : 'o'} map={info.texture} roughness={0.95} transparent={xray} opacity={op} depthWrite={!xray} />
       </mesh>
       <mesh rotation-x={-Math.PI / 2} position={[info.center.x, -0.02, info.center.y]} receiveShadow>
         <planeGeometry args={[1200, 1200]} />
-        <meshStandardMaterial map={far} roughness={1} />
+        <meshStandardMaterial key={xray ? 'x' : 'o'} map={far} roughness={1} transparent={xray} opacity={xray ? 0.2 : 1} depthWrite={!xray} />
       </mesh>
     </group>
   );
@@ -406,6 +412,7 @@ function OrbitRig({ project }: { project: Project }) {
   const controls = useRef<OrbitControlsImpl>(null);
   const { camera } = useThree();
   const recording = useUI((s) => s.recording);
+  const below = useUI((s) => s.xrayGround || s.phase === 'foundation' || s.phase === 'pillars');
   const loadId = useProject((s) => s.loadId);
   const fittedFor = useRef('');
   // refit when a project loads, and once more when an empty plan gets its first content
@@ -421,7 +428,7 @@ function OrbitRig({ project }: { project: Project }) {
     controls.current?.target.set(cx, 0.8, cz);
     controls.current?.update();
   }, [camera, project, fitKey]);
-  return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.1} maxPolarAngle={Math.PI / 2.02} minDistance={1} maxDistance={600} autoRotate={recording} autoRotateSpeed={1.2} />;
+  return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={0.1} maxPolarAngle={below ? Math.PI * 0.7 : Math.PI / 2.02} minDistance={1} maxDistance={600} autoRotate={recording} autoRotateSpeed={1.2} />;
 }
 
 export default function View3D() {
@@ -436,6 +443,8 @@ export default function View3D() {
   const [showSun, setShowSun] = useState(false);
   const activeLevel = project.levels.find((l) => l.id === activeId) ?? project.levels[0];
   const set = useUI((s) => s.set);
+  const showRoofs = useUI((s) => s.showRoofs);
+  const xrayGround = useUI((s) => s.xrayGround);
   const pos = sunPosition(project.site.lat, project.site.lng, settings.month, settings.day, settings.hour);
   const times = sunTimes(project.site.lat, project.site.lng, settings.month, settings.day);
 
@@ -481,10 +490,22 @@ export default function View3D() {
         <Btn active={measure3d} title="Measure & sightline: click two points" onClick={() => set({ measure3d: !measure3d })}>
           <Ruler size={16} />
         </Btn>
+        <Btn active={showRoofs} title="Show roofs" onClick={() => set({ showRoofs: !showRoofs })}>
+          <Home size={16} />
+        </Btn>
+        <Btn active={xrayGround} title="See-through ground (look at the foundation)" onClick={() => set({ xrayGround: !xrayGround })}>
+          <ScanEye size={16} />
+        </Btn>
         <Btn active={showSun} title="Sun & lighting" onClick={() => setShowSun((v) => !v)}>
           <Sun size={16} />
         </Btn>
       </div>
+
+      {cameraMode === 'orbit' && (
+        <div className="pointer-events-auto absolute bottom-3 left-1/2 max-w-[calc(100%-24px)] -translate-x-1/2 overflow-x-auto">
+          <PhaseBar />
+        </div>
+      )}
 
       {cameraMode === 'walk' && (
         <div className="absolute bottom-3 left-3 rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-xs shadow-sm dark:border-slate-700 dark:bg-slate-800/90">

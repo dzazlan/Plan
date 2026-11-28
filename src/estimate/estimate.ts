@@ -3,6 +3,9 @@ import { polygonArea, wallLength } from '../core/geometry';
 import { WALL_MATERIALS } from '../core/materials';
 import type { PriceItem } from './prices';
 import { MEP_KINDS, mepTakeoff, type MepTakeoff } from '../mep/mep';
+import { ELEMENT_NAMES, memberLength, memberVolume, structuralMembers, type ElementKind } from '../structure/elements';
+import { roofBase, roofModel, roofStats } from '../structure/roof';
+import { isDoor } from '../core/factory';
 
 export interface QuantityLine {
   priceId: string;
@@ -23,7 +26,23 @@ export interface Takeoff {
   /** Work quantities used to estimate labour days. */
   work: { blockM2: number; plasterM2: number; concreteM3: number; tileM2: number; paintM2: number; ceilingM2: number; openings: number };
   mep: MepTakeoff;
+  structure: StructureTakeoff;
 }
+
+export interface StructureTakeoff {
+  rows: { kind: ElementKind | 'roof-slab'; name: string; concrete: number; steel: number; length: number; count: number }[];
+  concrete: number;
+  steel: number;
+  excavation: number;
+  formwork: number;
+  doorFrames: number;
+  windowFrames: number;
+  roofPlan: number;
+  roofSurface: number;
+}
+
+// Reinforcement ratios (kg of bar per m³ of concrete), typical for small RC frames.
+const STEEL_RATIO: Record<ElementKind | 'roof-slab', number> = { pad: 60, strip: 40, fwall: 0, plinth: 110, column: 160, ring: 110, lintel: 90, 'roof-slab': 90 };
 
 // Rates (per m² of single wall face unless noted). Conservative site rules of thumb.
 const BLOCKS_PER_M2 = 12.5; // 400×200 blocks with 10 mm joints
@@ -175,7 +194,7 @@ export function computeTakeoff(p: Project): Takeoff {
   }
 
   // Roof covering over the highest occupied level when there is no explicit roof level
-  if (!p.levels.some((l) => isRoofLevel(l.id))) {
+  if (!p.levels.some((l) => isRoofLevel(l.id)) && !p.roofs.length) {
     const top = [...p.levels].sort((a, b) => b.elevation - a.elevation).find((l) => p.rooms.some((r) => r.levelId === l.id));
     if (top) {
       const a = p.rooms.filter((r) => r.levelId === top.id && r.showCeiling).reduce((s, r) => s + Math.abs(polygonArea(r.points)), 0);
@@ -184,6 +203,77 @@ export function computeTakeoff(p: Project): Takeoff {
       add('roof-truss', a * 1.15, 'roof structure');
     }
   }
+
+  // Structure: foundations, pillars, beams, lintels, frames and roofs
+  const st: StructureTakeoff = { rows: [], concrete: 0, steel: 0, excavation: 0, formwork: 0, doorFrames: 0, windowFrames: 0, roofPlan: 0, roofSurface: 0 };
+  const rows = new Map<string, StructureTakeoff['rows'][number]>();
+  const fDepth = p.structure.foundationDepth;
+  for (const m of structuralMembers(p)) {
+    const vol = memberVolume(m);
+    const L = memberLength(m);
+    const h = (m.top[0] - m.bottom[0] + m.top[1] - m.bottom[1]) / 2;
+    const r = rows.get(m.kind) ?? { kind: m.kind, name: ELEMENT_NAMES[m.kind], concrete: 0, steel: 0, length: 0, count: 0 };
+    r.count += 1;
+    r.length += m.kind === 'column' ? h : L;
+    if (m.kind === 'fwall') {
+      add('block-6', L * h * BLOCKS_PER_M2 * WASTE, 'foundation blockwork');
+      mortarM3 += L * h * MORTAR_M3_PER_M2_BLOCK * 1.3;
+      blockM2 += L * h;
+    } else {
+      r.concrete += vol;
+      r.steel += vol * STEEL_RATIO[m.kind];
+      if (m.kind === 'column') st.formwork += 2 * (L + m.width) * h;
+      else if (m.kind === 'pad') st.formwork += 4 * L * h;
+      else if (m.kind === 'lintel') st.formwork += (2 * h + m.width) * L;
+      else st.formwork += 2 * h * L;
+    }
+    if (m.kind === 'pad') st.excavation += (L + 0.3) * (m.width + 0.3) * fDepth;
+    if (m.kind === 'strip') st.excavation += (m.width + 0.3) * L * fDepth;
+    rows.set(m.kind, r);
+  }
+  for (const o of p.openings) {
+    if (o.kind === 'opening') continue;
+    if (isDoor(o.kind)) st.doorFrames += 1;
+    else st.windowFrames += 1;
+  }
+  for (const rf of p.roofs) {
+    if (rf.points.length < 3) continue;
+    const rm = roofModel(roofBase(p, rf), rf);
+    const rs = roofStats(rm);
+    st.roofPlan += rs.planArea;
+    st.roofSurface += rs.slopeArea;
+    roofArea += rs.slopeArea;
+    if (rf.type === 'flat') {
+      const vol = rs.planArea * rf.thickness;
+      const r = rows.get('roof-slab') ?? { kind: 'roof-slab' as const, name: 'Roof slab', concrete: 0, steel: 0, length: 0, count: 0 };
+      r.concrete += vol;
+      r.steel += vol * STEEL_RATIO['roof-slab'];
+      r.count += 1;
+      rows.set('roof-slab', r);
+      st.formwork += rs.planArea;
+      add('waterproofing', rs.planArea * WASTE, 'flat roof');
+      if (rf.parapet > 0) {
+        let per = 0;
+        for (let i = 0; i < rm.eave.length; i++) per += Math.hypot(rm.eave[(i + 1) % rm.eave.length].x - rm.eave[i].x, rm.eave[(i + 1) % rm.eave.length].y - rm.eave[i].y);
+        add('block-6', per * rf.parapet * BLOCKS_PER_M2 * WASTE, 'parapet walls');
+        mortarM3 += per * rf.parapet * MORTAR_M3_PER_M2_BLOCK;
+        plasterFaces += per * rf.parapet * 2;
+        paintExt += per * rf.parapet * 2;
+      }
+    } else {
+      add(rf.covering === 'tile' ? 'roof-tile' : 'roof-sheet', rs.slopeArea * WASTE, `${rf.type} roof covering`);
+      add('roof-truss', rs.planArea, 'roof structure');
+    }
+  }
+  st.rows = [...rows.values()];
+  st.concrete = st.rows.reduce((s, r) => s + r.concrete, 0);
+  st.steel = st.rows.reduce((s, r) => s + r.steel, 0);
+  concreteM3 += st.concrete;
+  add('rebar', st.steel, 'footings, pillars & beams');
+  add('excavation', st.excavation, 'footing trenches & pits');
+  add('formwork', st.formwork, 'pillars, beams & footings');
+  add('door-frame', st.doorFrames, 'one per door');
+  add('window-frame', st.windowFrames, 'one per window');
 
   const mortarTotal = mortarM3 + plasterFaces * PLASTER_M3_PER_M2;
   add('cement', mortarTotal * CEMENT_BAGS_PER_M3_MORTAR + concreteM3 * CONCRETE_CEMENT_BAGS_PER_M3, 'mortar, plaster & concrete');
@@ -218,6 +308,7 @@ export function computeTakeoff(p: Project): Takeoff {
   return {
     work: { blockM2, plasterM2: plasterFaces, concreteM3, tileM2, paintM2: paintInt + paintExt, ceilingM2: ceilingArea, openings: p.openings.length },
     mep,
+    structure: st,
     floorArea,
     roomAreas,
     wallLength: wallLen,

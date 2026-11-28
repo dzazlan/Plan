@@ -8,6 +8,9 @@ import { catalogEntry } from '../core/catalog';
 import { generatorFor, paramReader } from '../furniture/registry';
 import { placementDefaults } from '../furniture/placement';
 import { favoriteById } from './favorites';
+import type { RoofType } from '../core/types';
+import { autoColumns, buildingOutline } from '../structure/graph';
+import { makeRoof } from '../structure/spec';
 
 export function activeLevelId(): string {
   const p = getProject();
@@ -52,6 +55,12 @@ function removeFrom(p: Project, sel: Selection) {
       break;
     case 'mep':
       p.mep = p.mep.filter((r) => r.id !== sel.id);
+      break;
+    case 'column':
+      p.columns = p.columns.filter((r) => r.id !== sel.id);
+      break;
+    case 'roof':
+      p.roofs = p.roofs.filter((r) => r.id !== sel.id);
       break;
   }
 }
@@ -99,6 +108,13 @@ export function duplicateSelection() {
         p.rooms.push(c);
         next = { kind: 'room', id: c.id };
       }
+    } else if (sel.kind === 'column') {
+      const r = p.columns.find((i) => i.id === sel.id);
+      if (r) {
+        const c = { ...r, id: uid('col'), x: r.x + off, y: r.y + off, auto: false };
+        p.columns.push(c);
+        next = { kind: 'column', id: c.id };
+      }
     } else if (sel.kind === 'label') {
       const r = p.labels.find((i) => i.id === sel.id);
       if (r) {
@@ -128,6 +144,8 @@ export function nudgeSelection(dx: number, dy: number) {
         mv(w.b);
       });
     if (sel.kind === 'room') p.rooms.filter((i) => i.id === sel.id).forEach((r) => r.points.forEach(mv));
+    if (sel.kind === 'roof') p.roofs.filter((i) => i.id === sel.id).forEach((r) => r.points.forEach(mv));
+    if (sel.kind === 'column') p.columns.filter((i) => i.id === sel.id).forEach(mv);
     if (sel.kind === 'dimension')
       p.dimensions.filter((i) => i.id === sel.id).forEach((d) => {
         mv(d.a);
@@ -143,6 +161,7 @@ export function rotateSelection(deg: number) {
   mutate((p) => {
     if (sel.kind === 'item') p.items.filter((i) => i.id === sel.id).forEach((i) => (i.rotation += r));
     if (sel.kind === 'plant') p.plants.filter((i) => i.id === sel.id).forEach((i) => (i.rotation += r));
+    if (sel.kind === 'column') p.columns.filter((i) => i.id === sel.id).forEach((i) => (i.rotation += r));
   });
 }
 
@@ -183,6 +202,8 @@ export function deleteLevel(id: string) {
     d.dimensions = d.dimensions.filter((w) => w.levelId !== id);
     d.labels = d.labels.filter((w) => w.levelId !== id);
     d.mep = d.mep.filter((w) => w.levelId !== id);
+    d.columns = d.columns.filter((w) => w.levelId !== id);
+    d.roofs = d.roofs.filter((w) => w.levelId !== id);
   });
   useUI.getState().set({ activeLevelId: getProject().levels[0].id, selection: null });
 }
@@ -202,6 +223,7 @@ export function copyLevelUp(id: string) {
       d.openings.filter((o) => o.wallId === w.id).forEach((o) => d.openings.push({ ...o, id: uid('open'), wallId: nw.id }));
     }
     for (const r of d.rooms.filter((x) => x.levelId === id)) d.rooms.push({ ...r, id: uid('room'), levelId: target.id, points: r.points.map((q) => ({ ...q })) });
+    if (!d.columns.some((c) => c.levelId === target.id)) for (const c of d.columns.filter((x) => x.levelId === id)) d.columns.push({ ...c, id: uid('col'), levelId: target.id, footing: undefined });
   });
   useUI.getState().set({ activeLevelId: target.id, selection: null });
 }
@@ -292,5 +314,60 @@ export function setItemParam(id: string, key: string, value: number | string | b
     if (!it || !g) return;
     it.customParams = { ...(it.customParams ?? {}), [key]: value };
     g.onParam?.(it, key, paramReader(g, it.customParams));
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Structure: pillars and roofs
+
+/** Replaces the auto-placed pillars on the given levels (manual pillars are kept). */
+export function autoPlaceColumns(levelIds: string[]) {
+  const p = getProject();
+  const s = p.structure;
+  let count = 0;
+  mutate((d) => {
+    for (const id of levelIds) {
+      const manual = d.columns.filter((c) => c.levelId === id && !c.auto);
+      const fresh = autoColumns(d, id, { width: s.columnWidth, depth: s.columnDepth }, s.columnSpacing).filter((c) => !manual.some((m) => dist(m, c) < Math.max(s.columnWidth, s.columnDepth) * 1.5));
+      d.columns = d.columns.filter((c) => c.levelId !== id || !c.auto).concat(fresh);
+      count += fresh.length;
+    }
+  });
+  useUI.getState().notify(count ? `Placed ${count} pillars` : 'Draw walls first, then auto-place pillars');
+}
+
+export function clearAutoColumns(levelId: string) {
+  mutate((d) => {
+    d.columns = d.columns.filter((c) => c.levelId !== levelId || !c.auto);
+  });
+}
+
+/** Traces the building outline on a level and adds a roof over it. */
+export function roofFromWalls(levelId: string, type: RoofType) {
+  const p = getProject();
+  const outline = buildingOutline(p, levelId);
+  if (!outline) {
+    useUI.getState().notify('Draw the walls of this level first');
+    return;
+  }
+  const existing = p.roofs.find((r) => r.levelId === levelId);
+  const roof = existing ? { ...existing, points: outline } : makeRoof(levelId, outline, type);
+  mutate((d) => {
+    if (existing) {
+      const r = d.roofs.find((x) => x.id === existing.id);
+      if (r) r.points = outline;
+    } else d.roofs.push(roof);
+  });
+  useUI.getState().set({ selection: { kind: 'roof', id: roof.id } });
+}
+
+export function retraceRoof(id: string) {
+  const r = getProject().roofs.find((x) => x.id === id);
+  if (!r) return;
+  const outline = buildingOutline(getProject(), r.levelId);
+  if (!outline) return;
+  mutate((d) => {
+    const x = d.roofs.find((y) => y.id === id);
+    if (x) x.points = outline;
   });
 }

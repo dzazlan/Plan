@@ -203,6 +203,78 @@ export interface LabourRow {
   days: number | null;
 }
 
+/** A structural pillar (RC column) on a level, spanning the level's storey height. */
+export interface Column {
+  id: string;
+  levelId: string;
+  x: number;
+  y: number;
+  /** Size along the column's local x (rotated by `rotation`). */
+  width: number;
+  depth: number;
+  rotation: number;
+  /** Placed by auto-placement (re-running auto-place replaces these). */
+  auto?: boolean;
+  /** Pad footing side length override; ground-level columns only. */
+  footing?: number;
+}
+
+export type RoofType = 'flat' | 'shed' | 'gable' | 'hip';
+export type RoofCovering = 'sheet' | 'tile' | 'concrete';
+
+export interface Roof {
+  id: string;
+  levelId: string;
+  type: RoofType;
+  /** Footprint at the outer face of the walls. The eave line is this outline pushed out by `overhang`. */
+  points: Vec2[];
+  /** Pitch in degrees (ignored for flat). */
+  pitch: number;
+  overhang: number;
+  /** Gable ends: 'auto' picks the short ends of each wing; 'x' / 'y' sets the ridge direction. */
+  ridge: 'auto' | 'x' | 'y';
+  /** Mono-pitch: which side the roof slopes down to (plan directions). */
+  slope: 'down' | 'up' | 'left' | 'right';
+  thickness: number;
+  /** Extra height above the wall tops. */
+  raise: number;
+  /** Flat roofs: parapet height (0 = none). */
+  parapet: number;
+  covering: RoofCovering;
+  color: string;
+}
+
+/** Project-wide structural settings (foundation, beams, frames, design loads). */
+export interface StructureSpec {
+  /** Bottom of the footings below ground level. */
+  foundationDepth: number;
+  footingSize: number;
+  footingThickness: number;
+  stripWidth: number;
+  stripThickness: number;
+  /** Blockwork between strip footing and plinth beam. */
+  foundationWall: boolean;
+  plinthWidth: number;
+  plinthDepth: number;
+  /** Plinth beam top relative to the ground floor level (usually 0). */
+  plinthTop: number;
+  columnWidth: number;
+  columnDepth: number;
+  /** Maximum clear spacing between pillars along a wall for auto-placement. */
+  columnSpacing: number;
+  ringBeamDepth: number;
+  lintelDepth: number;
+  lintelBearing: number;
+  frameWidth: number;
+  slabThickness: number;
+  /** Allowable soil bearing pressure, kPa. */
+  soilBearing: number;
+  /** Concrete cube strength, MPa. */
+  concreteGrade: number;
+  /** Floor live load, kPa. */
+  liveLoad: number;
+}
+
 export interface Project {
   version: 1;
   name: string;
@@ -218,13 +290,16 @@ export interface Project {
   mep: MepRun[];
   /** Labour lines for the estimate. Missing in older projects; defaults are used then. */
   labour?: LabourRow[];
+  columns: Column[];
+  roofs: Roof[];
+  structure: StructureSpec;
   site: Site;
 }
 
 export type UnitSystem = 'hybrid' | 'metric' | 'imperial';
 export type Currency = 'MVR' | 'USD';
 
-export type SelectionKind = 'wall' | 'opening' | 'room' | 'item' | 'plant' | 'dimension' | 'label' | 'terrain' | 'mep';
+export type SelectionKind = 'wall' | 'opening' | 'room' | 'item' | 'plant' | 'dimension' | 'label' | 'terrain' | 'mep' | 'column' | 'roof';
 
 export interface Selection {
   kind: SelectionKind;
