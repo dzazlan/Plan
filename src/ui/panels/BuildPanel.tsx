@@ -86,7 +86,7 @@ export default function BuildPanel() {
   const ui = useUI();
   const levelId = useActiveLevelId();
   const levels = [...project.levels].sort((a, b) => b.elevation - a.elevation);
-  const structure = CATALOG.filter((c) => c.group === 'build');
+  const structure = CATALOG.filter((c) => c.group === 'build' && !c.hidden);
 
   const placeOpening = (k: OpeningKind) => {
     ui.set({ placeOpening: k, tool: 'opening', selection: null });
@@ -261,6 +261,7 @@ export default function BuildPanel() {
         <Toggle label="Snap to grid" checked={settings.snapGrid} onChange={(v) => settings.update({ snapGrid: v })} />
         <Toggle label="Angle snapping (15°)" checked={settings.snapAngle} onChange={(v) => settings.update({ snapAngle: v })} />
         <Toggle label="Automatic wall dimensions" checked={settings.showDimensions} onChange={(v) => settings.update({ showDimensions: v })} />
+        <Toggle label="Furniture clearance zones" checked={settings.showClearance} onChange={(v) => settings.update({ showClearance: v })} />
         <div className="mt-2 grid grid-cols-2 gap-2">
           <LengthInput label="Grid size" hint="small" value={settings.gridSize} onChange={(v) => settings.update({ gridSize: Math.max(0.01, v) })} />
           <div className="flex items-end">

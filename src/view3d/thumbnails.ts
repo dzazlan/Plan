@@ -3,7 +3,7 @@ import { buildFurniture } from './builders/furniture';
 import { plantGeometry, plantMaterial } from './builders/plants';
 import { catalogEntry } from '../core/catalog';
 import { makeItem } from '../core/factory';
-import type { PlantSpecies } from '../core/types';
+import type { Item, PlantSpecies } from '../core/types';
 import { disposeObject } from './materials3d';
 
 // Renders catalog thumbnails from the same procedural meshes used in the scene,
@@ -87,6 +87,26 @@ export function thumbnailFor(catalogId: string): Promise<string> {
       build: () => {
         const c = catalogEntry(catalogId);
         const g = buildFurniture(makeItem('thumb', c.id, 0, 0));
+        return g;
+      },
+    });
+    pump();
+  });
+}
+
+/** Thumbnail of a customised item (favourites), keyed by its settings. */
+export function thumbnailForItem(item: Partial<Item> & { catalogId: string }): Promise<string> {
+  const key = `custom|${JSON.stringify(item)}`;
+  const hit = cache.get(key);
+  if (hit) return Promise.resolve(hit);
+  return new Promise((resolve) => {
+    queue.push({
+      key,
+      resolve,
+      build: () => {
+        const it = { ...makeItem('thumb', item.catalogId, 0, 0), ...item };
+        const g = buildFurniture(it);
+        if (it.flipped) g.scale.x = -1;
         return g;
       },
     });

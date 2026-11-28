@@ -7,7 +7,8 @@ import { formatAreaShort, formatLength } from '../core/units';
 import { isJoined, wallSpans } from '../core/wallUtils';
 import { FLOOR_MATERIALS, TERRAIN_KINDS, patternCanvas } from '../core/materials';
 import { PLANTS_BY_ID, catalogEntry } from '../core/catalog';
-import { planSymbol, type Sym } from './symbols';
+import { itemSymbols, type Sym } from './symbols';
+import { clearanceFor } from '../furniture/placement';
 import { isDoor } from '../core/factory';
 
 export const SEL = '#0891b2';
@@ -346,13 +347,19 @@ function tint(hex: string, alpha: number) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
-export function ItemShape({ item, scale, selected, onDown, dark }: { item: Item; scale: number; selected: boolean; onDown?: MouseHandler; dark: boolean }) {
-  const syms = useMemo(() => planSymbol(item.catalogId, item.width, item.depth), [item.catalogId, item.width, item.depth]);
+export function ItemShape({ item, scale, selected, onDown, dark, clearance }: { item: Item; scale: number; selected: boolean; onDown?: MouseHandler; dark: boolean; clearance?: boolean }) {
+  const zones = useMemo(() => (clearance ? clearanceFor(item) : []), [clearance, item]);
+  const syms = useMemo(() => itemSymbols(item), [item.catalogId, item.width, item.depth, item.height, item.flipped, JSON.stringify(item.customParams ?? null)]); // eslint-disable-line react-hooks/exhaustive-deps
   const stroke = selected ? SEL : dark ? '#e2e8f0' : '#1e293b';
   const isOverhead = (catalogEntry(item.catalogId).elevation ?? 0) > 1 || item.elevation > 1.2;
   return (
     <Group x={item.x} y={item.y} rotation={(item.rotation * 180) / Math.PI} onMouseDown={onDown} onTouchStart={onDown} opacity={isOverhead ? 0.75 : 1}>
       <Rect x={-item.width / 2} y={-item.depth / 2} width={item.width} height={item.depth} fill="rgba(0,0,0,0.001)" />
+      {zones.length > 0 && (
+        <Group listening={false} scaleX={item.flipped ? -1 : 1}>
+          <SymbolShapes syms={zones} stroke="#f59e0b" fill="rgba(245,158,11,0.10)" sw={1 / scale} />
+        </Group>
+      )}
       <SymbolShapes syms={syms} stroke={stroke} fill={tint(item.color, 0.55)} sw={(selected ? 2 : 1) / scale} />
     </Group>
   );

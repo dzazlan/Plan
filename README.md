@@ -21,8 +21,16 @@ A fully client-side floor plan, interior design and landscaping studio. It runs 
 
 **Design**
 - Procedural wall, floor and ceiling materials (no external images).
-- Home and office furniture catalog with procedural models and live thumbnails. Import your own `.glb`, `.gltf` or `.obj` models.
-- Size, rotation, elevation and colour editing in the floating inspector.
+- Parametric furniture engine (`src/furniture`): 120+ models built from reusable parts, with 2D footprints that follow each item's exact size and options. Categories: Maldivian joali & outdoor seating, sofas, chairs, tables, beds, wardrobes & storage, TVs & media, kitchen & appliances, bathroom, fittings & lighting, stairs.
+- Maldivian joali: standing 1 to 7 seats (tubular steel or wood frame, rope netting in white nylon, coir or multi-colour stripe), tree or beam hanging swings with rope or chain and a sway animation, and a freestanding A-frame swing.
+- Inspector: size in ft.in or cm, aspect lock, flip, wall snap, swap type in place, per-part finish and colour, category options (seats, steps and risers, screen size and state, doors and drawers, light brightness and warmth, fan spin), unit price, save to My Favorites, and grouping (Shift-click items, then Group).
+- Furnish sidebar with collapsible categories, search and favourites. Import your own `.glb`, `.gltf` or `.obj` models.
+- Optional clearance zones in 2D.
+
+**Electrical and plumbing (MEP tab)**
+- Draw power and lighting cables, cold and hot water, drain and vent lines on their own layers. Fixtures and points show green when connected and amber when not.
+- Auto-wire every socket, switch, light and AC point from a distribution board, and auto-connect fixtures to the water main, heater and drains.
+- Cable and pipe lengths (with drops and fixture tails), point counts and suggested circuits feed the estimate.
 
 **Landscaping**
 - Terrain brushes (grass, sand, paving, water, gravel and more).
@@ -36,7 +44,9 @@ A fully client-side floor plan, interior design and landscaping studio. It runs 
 - Upload a photo, scan or sketch of a plan. Grayscale, threshold and contrast controls, calibration with a ruler line, opacity overlay, and automatic wall detection.
 
 **Estimate (MVR)**
-- Quantity takeoff (walls, finishes, openings, furniture, landscaping) priced in MVR with a USD toggle.
+- Quantity takeoff (walls, finishes, openings, wiring, plumbing) priced in MVR with a USD toggle.
+- Furniture and fittings priced per item, with a typical price you can override in the inspector.
+- Labour by trade: workers × rate per day or hour × days. Days are estimated from the drawing and can be typed in.
 - Baseline prices benchmarked against [price.mv construction materials](https://price.mv/category/construction-materials). Every line links to price.mv, the table is editable, and price lists can be imported/exported as JSON. Prices are a guide: check current rates before you buy.
 
 **Exports:** PNG (2D or 3D), PDF (A3 with title block, scale bar and north arrow), SVG, OBJ, GLB, and WebM/MP4 fly-through video.

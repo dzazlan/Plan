@@ -1,6 +1,9 @@
 // Top-down plan symbols for catalog items, in item-local metres.
 // The item is centred at (0, 0); width runs along x, depth along y, the front faces +y.
 
+import type { Item } from '../core/types';
+import { generatorFor, planCtx } from '../furniture/registry';
+
 export type Sym =
   | { t: 'rect'; x: number; y: number; w: number; h: number; r?: number; fill?: string; dash?: boolean }
   | { t: 'circle'; x: number; y: number; r: number; fill?: string }
@@ -182,4 +185,28 @@ export function planSymbol(id: string, w: number, d: number): Sym[] {
     default:
       return [base, { t: 'line', pts: [-hw, -hd, hw, hd] }, { t: 'line', pts: [hw, -hd, -hw, hd] }];
   }
+}
+
+function mirrorSym(s: Sym): Sym {
+  switch (s.t) {
+    case 'rect':
+      return { ...s, x: -(s.x + s.w) };
+    case 'circle':
+    case 'ellipse':
+      return { ...s, x: -s.x };
+    case 'line':
+      return { ...s, pts: s.pts.map((v, i) => (i % 2 === 0 ? -v : v)) };
+  }
+}
+
+/** Plan symbol for a placed item: the generator's own footprint when it has one, mirrored when flipped. */
+export function itemSymbols(item: Pick<Item, 'catalogId' | 'width' | 'depth' | 'height' | 'customParams' | 'flipped'>): Sym[] {
+  const g = generatorFor(item.catalogId);
+  let syms: Sym[];
+  try {
+    syms = g ? g.plan(planCtx(g, item.width, item.depth, item.height, item.customParams)) : planSymbol(item.catalogId, item.width, item.depth);
+  } catch {
+    syms = planSymbol('', item.width, item.depth);
+  }
+  return item.flipped ? syms.map(mirrorSym) : syms;
 }

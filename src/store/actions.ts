@@ -2,7 +2,12 @@ import { useProject, mutate, getProject } from './projectStore';
 import { useUI } from './uiStore';
 import type { Project, Selection, Vec2 } from '../core/types';
 import { dist, uid } from '../core/geometry';
-import { makeLevel } from '../core/factory';
+import { makeItem, makeLevel } from '../core/factory';
+import type { Item } from '../core/types';
+import { catalogEntry } from '../core/catalog';
+import { generatorFor, paramReader } from '../furniture/registry';
+import { placementDefaults } from '../furniture/placement';
+import { favoriteById } from './favorites';
 
 export function activeLevelId(): string {
   const p = getProject();
@@ -28,9 +33,11 @@ function removeFrom(p: Project, sel: Selection) {
     case 'room':
       p.rooms = p.rooms.filter((r) => r.id !== sel.id);
       break;
-    case 'item':
-      p.items = p.items.filter((r) => r.id !== sel.id);
+    case 'item': {
+      const ids = new Set(groupMembers(p, sel.id).map((i) => i.id));
+      p.items = p.items.filter((r) => !ids.has(r.id));
       break;
+    }
     case 'plant':
       p.plants = p.plants.filter((r) => r.id !== sel.id);
       break;
@@ -42,6 +49,9 @@ function removeFrom(p: Project, sel: Selection) {
       break;
     case 'terrain':
       p.terrain = p.terrain.filter((r) => r.id !== sel.id);
+      break;
+    case 'mep':
+      p.mep = p.mep.filter((r) => r.id !== sel.id);
       break;
   }
 }
@@ -60,11 +70,12 @@ export function duplicateSelection() {
   let next: Selection | null = null;
   mutate((p) => {
     if (sel.kind === 'item') {
-      const it = p.items.find((i) => i.id === sel.id);
-      if (it) {
-        const c = { ...it, id: uid('item'), x: it.x + off, y: it.y + off };
+      const members = groupMembers(p, sel.id);
+      const gid = members.length > 1 ? uid('grp') : undefined;
+      for (const it of members) {
+        const c: Item = JSON.parse(JSON.stringify({ ...it, id: uid('item'), x: it.x + off, y: it.y + off, groupId: gid }));
         p.items.push(c);
-        next = { kind: 'item', id: c.id };
+        if (it.id === sel.id) next = { kind: 'item', id: c.id };
       }
     } else if (sel.kind === 'plant') {
       const it = p.plants.find((i) => i.id === sel.id);
@@ -108,7 +119,7 @@ export function nudgeSelection(dx: number, dy: number) {
       q.x += dx;
       q.y += dy;
     };
-    if (sel.kind === 'item') p.items.filter((i) => i.id === sel.id).forEach(mv);
+    if (sel.kind === 'item') groupMembers(p, sel.id).forEach(mv);
     if (sel.kind === 'plant') p.plants.filter((i) => i.id === sel.id).forEach(mv);
     if (sel.kind === 'label') p.labels.filter((i) => i.id === sel.id).forEach(mv);
     if (sel.kind === 'wall')
@@ -171,6 +182,7 @@ export function deleteLevel(id: string) {
     d.items = d.items.filter((w) => w.levelId !== id);
     d.dimensions = d.dimensions.filter((w) => w.levelId !== id);
     d.labels = d.labels.filter((w) => w.levelId !== id);
+    d.mep = d.mep.filter((w) => w.levelId !== id);
   });
   useUI.getState().set({ activeLevelId: getProject().levels[0].id, selection: null });
 }
@@ -192,4 +204,93 @@ export function copyLevelUp(id: string) {
     for (const r of d.rooms.filter((x) => x.levelId === id)) d.rooms.push({ ...r, id: uid('room'), levelId: target.id, points: r.points.map((q) => ({ ...q })) });
   });
   useUI.getState().set({ activeLevelId: target.id, selection: null });
+}
+
+// ---------------------------------------------------------------------------
+// Furniture: groups, placement, type swap, parameters
+
+/** The item and every item sharing its group. */
+export function groupMembers(p: Project, id: string): Item[] {
+  const it = p.items.find((i) => i.id === id);
+  if (!it) return [];
+  return it.groupId ? p.items.filter((i) => i.groupId === it.groupId) : [it];
+}
+
+export function groupItems(ids: string[]) {
+  if (ids.length < 2) return;
+  const gid = uid('grp');
+  mutate((p) => {
+    const set = new Set(ids);
+    // Absorb any existing groups the picked items belong to.
+    const groups = new Set(p.items.filter((i) => set.has(i.id) && i.groupId).map((i) => i.groupId));
+    for (const i of p.items) if (set.has(i.id) || (i.groupId && groups.has(i.groupId))) i.groupId = gid;
+  });
+  useUI.getState().set({ multi: [] });
+  useUI.getState().notify(`Grouped ${ids.length} items`);
+}
+
+export function ungroupItem(id: string) {
+  mutate((p) => {
+    const it = p.items.find((i) => i.id === id);
+    if (!it?.groupId) return;
+    const g = it.groupId;
+    for (const i of p.items) if (i.groupId === g) delete i.groupId;
+  });
+}
+
+/** Creates an item from a catalog id or a saved favourite ("fav:<id>"), with mount defaults applied. */
+export function createItem(levelId: string, ref: string, x: number, y: number): Item {
+  const p = getProject();
+  if (ref.startsWith('fav:')) {
+    const f = favoriteById(ref.slice(4));
+    if (f) {
+      const it = makeItem(levelId, f.item.catalogId, x, y, JSON.parse(JSON.stringify(f.item)));
+      return placementDefaults({ ...it, elevation: f.item.elevation }, p);
+    }
+  }
+  return placementDefaults(makeItem(levelId, ref.startsWith('fav:') ? 'sofa-classic-3' : ref, x, y), p);
+}
+
+/** Swaps an item to another type in place, keeping position, rotation, colours and matching options. */
+export function swapItemType(id: string, catalogId: string) {
+  mutate((p) => {
+    const it = p.items.find((i) => i.id === id);
+    if (!it || it.catalogId === catalogId) return;
+    const from = catalogEntry(it.catalogId);
+    const to = catalogEntry(catalogId);
+    const g = generatorFor(catalogId);
+    const keepSize = from.furnCategory === to.furnCategory && Math.abs(from.width - to.width) < 0.6;
+    it.catalogId = catalogId;
+    if (!keepSize) {
+      it.width = to.width;
+      it.depth = to.depth;
+      it.height = to.height;
+      it.elevation = to.elevation ?? (from.elevation === undefined ? it.elevation : 0);
+    }
+    if (g) {
+      const keys = new Set((g.params ?? []).map((q) => q.key));
+      // Seat count defines each joali / recliner variant, so the new type starts from its own.
+      it.customParams = Object.fromEntries(Object.entries(it.customParams ?? {}).filter(([k]) => keys.has(k) && k !== 'seats'));
+      const parts = new Set(g.parts.map((q) => q.key));
+      it.partMaterials = Object.fromEntries(Object.entries(it.partMaterials ?? {}).filter(([k]) => parts.has(k)));
+      if (keepSize) {
+        // Re-run size-driving params (seat count etc.) so the new type keeps a consistent size.
+        const r = paramReader(g, it.customParams);
+        for (const q of g.params ?? []) if (q.key in (it.customParams ?? {})) g.onParam?.(it, q.key, r);
+      }
+    } else {
+      delete it.customParams;
+      delete it.partMaterials;
+    }
+  });
+}
+
+export function setItemParam(id: string, key: string, value: number | string | boolean) {
+  mutate((p) => {
+    const it = p.items.find((i) => i.id === id);
+    const g = it && generatorFor(it.catalogId);
+    if (!it || !g) return;
+    it.customParams = { ...(it.customParams ?? {}), [key]: value };
+    g.onParam?.(it, key, paramReader(g, it.customParams));
+  });
 }

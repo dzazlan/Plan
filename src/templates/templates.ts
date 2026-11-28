@@ -2,6 +2,8 @@ import type { Item, OpeningKind, Project, Room, Vec2, Wall, WallMaterialId, Floo
 import { emptyProject, makeItem, makeLevel, makeOpening, makeRoom, makeWall } from '../core/factory';
 import { dist, uid } from '../core/geometry';
 import { FOOT } from '../core/units';
+import { catalogEntry } from '../core/catalog';
+import { autoRoute } from '../mep/mep';
 
 class PlanBuilder {
   p: Project;
@@ -40,7 +42,13 @@ class PlanBuilder {
     return r;
   }
   item(id: string, x: number, y: number, rotDeg = 0, o: Partial<Item> = {}) {
-    const it = makeItem(this.level, id, x, y, { rotation: (rotDeg * Math.PI) / 180, ...o });
+    const nid = UPGRADE[id] ?? id;
+    const c = catalogEntry(nid);
+    const lvl = this.p.levels.find((l) => l.id === this.level);
+    const extra: Partial<Item> = c.ceilingMount && lvl && o.elevation === undefined ? { elevation: lvl.height - c.height } : {};
+    // Upgraded types keep explicit widths but use their own heights.
+    const keep = nid !== id ? { ...o, height: undefined } : o;
+    const it = makeItem(this.level, nid, x, y, { rotation: (rotDeg * Math.PI) / 180, ...extra, ...Object.fromEntries(Object.entries(keep).filter(([, v]) => v !== undefined)) });
     this.p.items.push(it);
     return it;
   }
@@ -56,6 +64,42 @@ class PlanBuilder {
 }
 
 const ft = (f: number, i = 0) => f * FOOT + i * 0.0254;
+
+/** Classic catalog ids mapped to the parametric models used by the templates. */
+const UPGRADE: Record<string, string> = {
+  toilet: 'b-toilet-bidet',
+  vanity: 'b-vanity-single',
+  shower: 'b-shower-corner',
+  bathtub: 'b-tub-alcove',
+  'bed-double': 'bed-double-std',
+  'bed-king': 'bed-king-upholstered',
+  'bed-single': 'bed-single-std',
+  wardrobe: 'wardrobe-sliding',
+  'sofa-3': 'sofa-classic-3',
+  'sofa-l': 'sofa-sectional-l',
+  'coffee-table': 'coffee-marble',
+  'tv-unit': 'tv-credenza',
+  'kitchen-counter': 'k-base',
+  fridge: 'k-fridge',
+  stove: 'k-oven-stove',
+  'upper-cabinet': 'k-wall',
+  'kitchen-island': 'kitchen-island-bar',
+  'bar-stool': 'stool-bar',
+  'dining-table-4': 'table-dining-round',
+  'dining-table-6': 'table-dining-rect',
+  'dining-chair': 'chair-dining',
+  'desk-home': 'desk-writing',
+  'ceiling-light': 'light-downlight',
+  'pendant-light': 'light-pendant',
+  'spot-light': 'light-downlight',
+  'floor-lamp': 'light-floor-lamp',
+  joali: 'joali-1',
+  'stair-straight': 'stair-run',
+  armchair: 'chair-accent',
+  bookshelf: 'bookshelf-tall',
+  dresser: 'chest-drawers',
+  'ergo-chair': 'chair-ergo-mesh',
+};
 
 // ---------------------------------------------------------------------------
 
@@ -167,8 +211,9 @@ export function islandHomeTemplate(): Project {
   b.item('coffee-table', 1.9, 7.6, 0);
   b.item('tv-unit', 1.7, 4.4, 180, { width: 1.8 });
   b.item('dining-table-6', 5.9, 6.4, 90);
-  b.item('kitchen-counter', 1.4, 0.4, 0, { width: 2.6 });
-  b.item('fridge', 3.2, 0.45);
+  b.item('kitchen-counter', 1.1, 0.4, 0, { width: 1.8 });
+  b.item('k-sink', 2.45, 0.4, 0);
+  b.item('fridge', 3.4, 0.45);
   b.item('stove', 0.8, 0.42);
   b.item('upper-cabinet', 1.4, 0.2, 0, { width: 2.4 });
   b.item('kitchen-island', 2.0, 2.2, 0, { width: 1.8 });
@@ -189,8 +234,26 @@ export function islandHomeTemplate(): Project {
   b.item('ceiling-light', 9.9, 2.2);
   b.item('ceiling-light', 9.9, 6.7);
   b.item('ceiling-light', 6.1, 1.3);
-  b.item('joali', 1.2, D + 1.2, 180);
-  b.item('joali', 2.2, D + 1.2, 180);
+  b.item('joali-3', 1.6, D + 1.3, 180);
+  b.item('joali-aframe', 9.6, D + 4.2, 180);
+  b.item('fan-ceiling', 1.8, D + 1.2);
+  // services
+  b.item('ac-split-indoor', 2.4, 0.25, 0);
+  b.item('ac-split-indoor', 10.4, 0.25, 0);
+  b.item('ac-split-indoor', 10.4, D - 0.25, 180);
+  b.item('elec-db', 7.45, 8.4, 90);
+  b.item('elec-outlet', 0.1, 6.6, 270);
+  b.item('elec-outlet', 1.7, 4.3, 180);
+  b.item('elec-outlet', 3.4, 0.1, 0);
+  b.item('elec-outlet', 12.1, 1.1, 90);
+  b.item('elec-outlet', 12.1, 5.6, 90);
+  b.item('elec-outlet', 7.45, 3.0, 90, { customParams: { kind: 'switch', gangs: 1 }, elevation: 1.2 });
+  b.item('elec-outlet', 7.75, 3.0, 270, { customParams: { kind: 'switch', gangs: 1 }, elevation: 1.2 });
+  b.item('elec-outlet', 7.75, 5.0, 270, { customParams: { kind: 'switch', gangs: 1 }, elevation: 1.2 });
+  b.item('plumb-inlet', 4.0, -0.6);
+  b.item('plumb-heater', 7.3, 1.6, 90);
+  b.item('plumb-drain', 6.1, 0.55);
+  b.item('plumb-drain', 3.0, -1.2, 0, { customParams: { kind: 'chamber' }, width: 0.6, depth: 0.6, height: 0.06 });
   b.item('hammock', 4.4, D + 1.3, 0, { width: 2.8 });
   // site
   b.p.site.plot = [
@@ -238,6 +301,7 @@ export function islandHomeTemplate(): Project {
   b.plant('bougainvillea', 5.8, D + 8.4);
   b.plant('coastal-shrub', -5, D + 8);
   b.plant('coastal-shrub', W + 5, -3);
+  for (const g of ['electrical', 'plumbing'] as const) b.p.mep.push(...autoRoute(b.p, b.level, g).runs);
   return b.p;
 }
 
@@ -345,8 +409,8 @@ export function twoStoreyTemplate(): Project {
   p.openings.push(makeOpening(n.id, 'window-wide', 0.25), makeOpening(n.id, 'window-wide', 0.75), makeOpening(e.id, 'window', 0.5), makeOpening(s.id, 'door-sliding', 0.3), makeOpening(s.id, 'window-wide', 0.75), makeOpening(mid.id, 'door-single', 0.75));
   p.rooms.push(makeRoom(first.id, [{ x: 0, y: 0 }, { x: 6.1, y: 0 }, { x: 6.1, y: D }, { x: 0, y: D }], { name: 'Family lounge', floor: 'wood-oak', floorColor: '#c39a6b' }));
   p.rooms.push(makeRoom(first.id, [{ x: 6.1, y: 0 }, { x: W, y: 0 }, { x: W, y: D }, { x: 6.1, y: D }], { name: 'Master suite', floor: 'wood-dark', floorColor: '#6e4a2f' }));
-  p.items.push(makeItem(first.id, 'bed-king', 9.2, 3, { rotation: 0 }), makeItem(first.id, 'sofa-3', 3, 4.5), makeItem(first.id, 'ceiling-light', 3, 4.5), makeItem(first.id, 'ceiling-light', 9.2, 4.5));
-  p.items.push(makeItem(ground, 'stair-straight', 6.6, 6.6, { rotation: Math.PI / 2, width: 1, depth: 3.6, height: 3 }));
+  p.items.push(makeItem(first.id, 'bed-king-upholstered', 9.2, 3, { rotation: 0 }), makeItem(first.id, 'sofa-classic-3', 3, 4.5), makeItem(first.id, 'light-downlight', 3, 4.5, { elevation: first.height - 0.03 }), makeItem(first.id, 'light-downlight', 9.2, 4.5, { elevation: first.height - 0.03 }));
+  p.items.push(makeItem(ground, 'stair-run', 6.6, 6.6, { rotation: Math.PI / 2, width: 1, depth: 3.6, height: 3, customParams: { steps: 17 } }));
   // roof slab + parapet
   p.rooms.push(makeRoom(roof.id, [{ x: -0.1, y: -0.1 }, { x: W + 0.1, y: -0.1 }, { x: W + 0.1, y: D + 0.1 }, { x: -0.1, y: D + 0.1 }], { name: 'Roof terrace', floor: 'tile-terrazzo', floorColor: '#d9d3c7', showCeiling: false }));
   const par = { thickness: 0.15, height: 1.0, heightEnd: 1.0, material: 'plaster' as WallMaterialId };

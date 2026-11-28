@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Currency, OpeningKind, PlantSpecies, Selection, TerrainKind, UnitSystem, Vec2 } from '../core/types';
+import type { Currency, MepKind, OpeningKind, PlantSpecies, Selection, TerrainKind, UnitSystem, Vec2 } from '../core/types';
 
 export type Tool =
   | 'select'
@@ -15,10 +15,11 @@ export type Tool =
   | 'measure'
   | 'plant'
   | 'terrain'
-  | 'erase-terrain';
+  | 'erase-terrain'
+  | 'mep';
 
 export type ViewMode = '2d' | '3d' | 'split' | 'map';
-export type SidebarTab = 'build' | 'furnish' | 'garden' | 'map' | 'scan' | 'estimate';
+export type SidebarTab = 'build' | 'furnish' | 'services' | 'garden' | 'map' | 'scan' | 'estimate';
 export type CameraMode = 'orbit' | 'walk';
 
 export interface TraceOverlay {
@@ -39,9 +40,12 @@ interface UIState {
   placeCatalogId: string;
   placeModelId?: string;
   placePlant: PlantSpecies;
+  mepKind: MepKind;
   terrainKind: TerrainKind;
   brushRadius: number;
   selection: Selection | null;
+  /** Extra items picked with Shift-click, for grouping. */
+  multi: string[];
   activeLevelId: string;
   view: ViewMode;
   sidebarTab: SidebarTab;
@@ -69,11 +73,13 @@ let toastTimer: number | undefined;
 export const useUI = create<UIState>((set, get) => ({
   tool: 'select',
   placeOpening: 'door-single',
-  placeCatalogId: 'sofa-3',
+  placeCatalogId: 'sofa-classic-3',
   placePlant: 'coconut',
+  mepKind: 'power',
   terrainKind: 'grass',
   brushRadius: 1,
   selection: null,
+  multi: [],
   activeLevelId: '',
   view: 'split',
   sidebarTab: 'build',
@@ -91,8 +97,8 @@ export const useUI = create<UIState>((set, get) => ({
   recording: false,
   toast: null,
   set: (p) => set(p),
-  setTool: (tool) => set({ tool, selection: tool === 'select' ? get().selection : null }),
-  select: (selection) => set({ selection }),
+  setTool: (tool) => set({ tool, selection: tool === 'select' ? get().selection : null, multi: [] }),
+  select: (selection) => set({ selection, multi: [] }),
   notify: (toast) => {
     window.clearTimeout(toastTimer);
     set({ toast });
@@ -113,6 +119,9 @@ export interface Settings {
   snapAngle: boolean;
   showDimensions: boolean;
   showGhost: boolean;
+  showClearance: boolean;
+  showElectrical: boolean;
+  showPlumbing: boolean;
   mapProvider: 'esri' | 'google';
   googleKey: string;
   month: number;
@@ -136,6 +145,9 @@ const DEFAULT_SETTINGS: Settings = {
   snapAngle: true,
   showDimensions: true,
   showGhost: true,
+  showClearance: false,
+  showElectrical: true,
+  showPlumbing: true,
   mapProvider: 'esri',
   googleKey: '',
   month: 3,

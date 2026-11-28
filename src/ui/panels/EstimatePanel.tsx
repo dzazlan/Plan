@@ -1,12 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Download, ExternalLink, Pencil, RotateCcw, Upload } from 'lucide-react';
-import { useProject } from '../../store/projectStore';
+import { useProject, mutate } from '../../store/projectStore';
 import { useSettings, useUI } from '../../store/uiStore';
 import { computeTakeoff, costLines } from '../../estimate/estimate';
 import { PRICE_SOURCE, usePrices, validatePriceJson, type PriceCategory } from '../../estimate/prices';
 import { formatArea, formatLength, formatMoney, formatQty } from '../../core/units';
 import { Button, Section, Segmented } from '../common';
 import { downloadBlob, pickFile } from '../../io/download';
+import { catalogEntry } from '../../core/catalog';
+import { itemPrice } from '../../estimate/furniturePrices';
+import { defaultLabour, labourLines, labourRows, TRADE_NAMES } from '../../estimate/labour';
+import type { LabourRow, LabourTrade } from '../../core/types';
+import { uid } from '../../core/geometry';
+import { Plus, Trash2 } from 'lucide-react';
 
 export default function EstimatePanel() {
   const project = useProject((s) => s.project);
@@ -19,6 +25,30 @@ export default function EstimatePanel() {
   const subtotal = lines.reduce((s, l) => s + l.total, 0);
   const contingency = (subtotal * settings.contingency) / 100;
   const money = (v: number) => formatMoney(v, settings.currency, settings.usdRate);
+  const furniture = useMemo(() => {
+    const m = new Map<string, { name: string; qty: number; unit: number; total: number; custom: boolean }>();
+    for (const it of project.items) {
+      const c = catalogEntry(it.catalogId);
+      if (c.id === 'custom-model' && !it.price) continue;
+      const unit = itemPrice(it);
+      if (unit <= 0) continue;
+      const name = it.name ?? c.name;
+      const key = `${name}|${unit}`;
+      const row = m.get(key) ?? { name, qty: 0, unit, total: 0, custom: it.price !== undefined };
+      row.qty += 1;
+      row.total += unit;
+      m.set(key, row);
+    }
+    return [...m.values()].sort((a, b) => b.total - a.total);
+  }, [project.items]);
+  const furnitureTotal = furniture.reduce((s, f) => s + f.total, 0);
+  const labour = useMemo(() => labourLines(project, takeoff), [project, takeoff]);
+  const labourTotal = labour.reduce((s, l) => s + l.total, 0);
+  const setLabour = (fn: (rows: LabourRow[]) => LabourRow[]) =>
+    mutate((p) => {
+      p.labour = fn(labourRows(p).map((r) => ({ ...r })));
+    });
+  const updRow = (id: string, patch: Partial<LabourRow>) => setLabour((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const byCat = useMemo(() => {
     const m = new Map<PriceCategory, typeof lines>();
     for (const l of lines) m.set(l.item.category, [...(m.get(l.item.category) ?? []), l]);
@@ -77,7 +107,7 @@ export default function EstimatePanel() {
         )}
       </Section>
 
-      <Section title="Material cost estimate" right={<Segmented small value={settings.currency} onChange={(v) => settings.update({ currency: v })} options={[{ value: 'MVR', label: 'MVR' }, { value: 'USD', label: 'USD' }]} />}>
+      <Section title="Materials (incl. electrical & plumbing)" right={<Segmented small value={settings.currency} onChange={(v) => settings.update({ currency: v })} options={[{ value: 'MVR', label: 'MVR' }, { value: 'USD', label: 'USD' }]} />}>
         {lines.length === 0 ? (
           <p className="text-xs text-slate-500">Draw walls and rooms to see quantities and costs.</p>
         ) : (
@@ -118,14 +148,14 @@ export default function EstimatePanel() {
                 </span>
                 <span>{money(contingency)}</span>
               </div>
-              <div className="flex justify-between border-t border-slate-200 pt-1 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:text-white">
-                <span>Estimated total</span>
+              <div className="flex justify-between border-t border-slate-200 pt-1 font-semibold text-slate-900 dark:border-slate-700 dark:text-white">
+                <span>Materials total</span>
                 <span>{money(subtotal + contingency)}</span>
               </div>
               {settings.currency === 'USD' && <div className="text-[10px] text-slate-500">Converted at 1 USD = MVR {settings.usdRate.toFixed(2)} (change in Settings)</div>}
             </div>
             <p className="text-[10.5px] leading-snug text-slate-500">
-              Materials only (no labour, MEP or fittings). Quantities use standard rules of thumb incl. ~7% waste. Rates are a baseline modelled on{' '}
+              Quantities use standard rules of thumb incl. ~7% waste (10% on cable and pipe). Draw lines in the MEP tab to price wiring and plumbing. Rates are a baseline modelled on{' '}
               <a href={PRICE_SOURCE} target="_blank" rel="noreferrer" className="text-cyan-700 underline dark:text-cyan-400">
                 price.mv construction materials
               </a>{' '}
@@ -133,6 +163,119 @@ export default function EstimatePanel() {
             </p>
           </div>
         )}
+      </Section>
+
+      <Section title="Furniture, fittings & appliances" right={<span className="text-[10px] text-slate-400">{project.items.length} items</span>}>
+        {furniture.length === 0 ? (
+          <p className="text-xs text-slate-500">Place furniture to see it priced here.</p>
+        ) : (
+          <>
+            {furniture.map((f) => (
+              <div key={`${f.name}|${f.unit}`} className="flex items-start justify-between gap-2 border-b border-slate-100 py-1 text-xs last:border-0 dark:border-slate-800">
+                <div className="min-w-0">
+                  <div className="truncate text-slate-800 dark:text-slate-100">{f.name}</div>
+                  <div className="text-[10.5px] text-slate-500">
+                    {f.qty} × {money(f.unit)}
+                    {f.custom ? ' · your price' : ' · typical price'}
+                  </div>
+                </div>
+                <div className="shrink-0 font-medium text-slate-800 dark:text-slate-100">{money(f.total)}</div>
+              </div>
+            ))}
+            <div className="mt-1 flex justify-between rounded-lg bg-slate-50 p-2 text-xs font-semibold text-slate-900 dark:bg-slate-800 dark:text-white">
+              <span>Furniture total</span>
+              <span>{money(furnitureTotal)}</span>
+            </div>
+            <p className="mt-1 text-[10.5px] text-slate-500">Select any item and set its unit price in the inspector to override the typical price.</p>
+          </>
+        )}
+      </Section>
+
+      <Section
+        title="Labour"
+        right={
+          <button className="flex items-center gap-1 text-[11px] text-cyan-700 hover:underline dark:text-cyan-400" onClick={() => setLabour(() => defaultLabour())} title="Restore default trades and rates">
+            <RotateCcw size={11} /> Defaults
+          </button>
+        }
+      >
+        <div className="space-y-2">
+          {labour.map((l) => (
+            <div key={l.id} className="rounded-lg border border-slate-200 p-2 text-xs dark:border-slate-700">
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <select
+                  value={l.trade}
+                  onChange={(e) => {
+                    const t = e.target.value as LabourTrade;
+                    updRow(l.id, { trade: t, name: TRADE_NAMES[t] });
+                  }}
+                  className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1 py-0.5 font-medium dark:border-slate-600 dark:bg-slate-900"
+                  aria-label="Trade"
+                >
+                  {(Object.keys(TRADE_NAMES) as LabourTrade[]).map((t) => (
+                    <option key={t} value={t}>
+                      {TRADE_NAMES[t]}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-semibold text-slate-800 dark:text-slate-100">{money(l.total)}</span>
+                <button onClick={() => setLabour((rows) => rows.filter((r) => r.id !== l.id))} className="rounded p-0.5 text-slate-400 hover:text-red-600" title="Remove this trade">
+                  <Trash2 size={12} />
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                <LabNum label="Workers" value={l.workers} step={1} onChange={(v) => updRow(l.id, { workers: Math.max(0, Math.round(v)) })} />
+                <LabNum label={`Rate/${l.per}`} value={l.rate} step={10} onChange={(v) => updRow(l.id, { rate: Math.max(0, v) })} />
+                <label className="flex flex-col text-[10px] text-slate-500">
+                  Paid per
+                  <select value={l.per} onChange={(e) => updRow(l.id, { per: e.target.value as 'day' | 'hour' })} className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100">
+                    <option value="day">Day</option>
+                    <option value="hour">Hour</option>
+                  </select>
+                </label>
+                {l.per === 'hour' ? <LabNum label="Hrs/day" value={l.hoursPerDay} step={0.5} onChange={(v) => updRow(l.id, { hoursPerDay: Math.max(0.5, Math.min(24, v)) })} /> : <div />}
+              </div>
+              <div className="mt-1.5 flex items-end gap-1.5">
+                <LabNum label="Days" value={l.effDays} step={0.5} onChange={(v) => updRow(l.id, { days: Math.max(0, v) })} />
+                <div className="pb-1 text-[10.5px] text-slate-500">
+                  {l.days === null ? (
+                    <>estimated from the drawing</>
+                  ) : (
+                    <>
+                      estimate {l.autoDays} d ·{' '}
+                      <button className="text-cyan-700 hover:underline dark:text-cyan-400" onClick={() => updRow(l.id, { days: null })}>
+                        use estimate
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          ))}
+          <button
+            onClick={() => setLabour((rows) => [...rows, { id: uid('lab'), trade: 'custom', name: 'Other', workers: 1, rate: 500, per: 'day', hoursPerDay: 8, days: 1 }])}
+            className="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            <Plus size={13} /> Add a trade
+          </button>
+          <div className="flex justify-between rounded-lg bg-slate-50 p-2 text-xs font-semibold text-slate-900 dark:bg-slate-800 dark:text-white">
+            <span>Labour total ({labour.reduce((s, l) => s + l.workers * l.effDays, 0)} worker-days)</span>
+            <span>{money(labourTotal)}</span>
+          </div>
+          <p className="text-[10.5px] leading-snug text-slate-500">Total = workers × rate × days (hourly rates × hours per day). Days are estimated from wall, tile, paint, ceiling, wiring and plumbing quantities until you type your own.</p>
+        </div>
+      </Section>
+
+      <Section title="Project total">
+        <div className="space-y-1 rounded-lg bg-cyan-50 p-2 text-xs dark:bg-cyan-950">
+          <Row label="Materials + contingency" value={money(subtotal + contingency)} />
+          <Row label="Furniture & fittings" value={money(furnitureTotal)} />
+          <Row label="Labour" value={money(labourTotal)} />
+          <div className="flex justify-between border-t border-cyan-200 pt-1 text-sm font-semibold text-slate-900 dark:border-cyan-800 dark:text-white">
+            <span>Estimated total</span>
+            <span>{money(subtotal + contingency + furnitureTotal + labourTotal)}</span>
+          </div>
+        </div>
       </Section>
 
       <Section
@@ -210,5 +353,29 @@ function Row({ label, value }: { label: string; value: string }) {
       <span>{label}</span>
       <span>{value}</span>
     </div>
+  );
+}
+
+function LabNum({ label, value, onChange, step }: { label: string; value: number; onChange: (v: number) => void; step: number }) {
+  return (
+    <label className="flex flex-col text-[10px] text-slate-500">
+      {label}
+      <input
+        type="number"
+        min={0}
+        step={step}
+        defaultValue={value}
+        key={value}
+        onBlur={(e) => {
+          const v = parseFloat(e.target.value);
+          if (!isNaN(v) && v !== value) onChange(v);
+        }}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        }}
+        className="w-full rounded border border-slate-300 bg-white px-1 py-0.5 text-right text-xs text-slate-800 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+      />
+    </label>
   );
 }

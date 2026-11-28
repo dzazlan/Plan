@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export const PRICE_SOURCE = 'https://price.mv/category/construction-materials';
 
-export type PriceCategory = 'Cement & concrete' | 'Blocks & masonry' | 'Sand & aggregates' | 'Steel & roofing' | 'Tiles & finishes' | 'Paint' | 'Gypsum & boards' | 'Glass & timber';
+export type PriceCategory = 'Cement & concrete' | 'Blocks & masonry' | 'Sand & aggregates' | 'Steel & roofing' | 'Tiles & finishes' | 'Paint' | 'Gypsum & boards' | 'Glass & timber' | 'Electrical' | 'Plumbing';
 
 export interface PriceItem {
   id: string;
@@ -42,6 +42,24 @@ export const BASELINE_PRICES: PriceItem[] = [
   { id: 'metal-stud', name: 'Metal stud & track (per m² of partition)', unit: 'm²', price: 95, category: 'Gypsum & boards' },
   { id: 'glass-10', name: 'Toughened glass 10 mm', unit: 'm²', price: 1150, category: 'Glass & timber' },
   { id: 'wood-panel', name: 'Wood wall paneling', unit: 'm²', price: 480, category: 'Glass & timber' },
+  { id: 'cable-2.5', name: 'Cable 2.5 mm² twin + earth (power)', unit: 'm', price: 14, category: 'Electrical' },
+  { id: 'cable-1.5', name: 'Cable 1.5 mm² twin + earth (lighting)', unit: 'm', price: 10, category: 'Electrical' },
+  { id: 'conduit-20', name: 'PVC conduit 20 mm', unit: 'm', price: 9, category: 'Electrical' },
+  { id: 'socket-13a', name: '13 A socket outlet (per socket)', unit: 'pc', price: 85, category: 'Electrical' },
+  { id: 'switch-plate', name: 'Light switch', unit: 'pc', price: 55, category: 'Electrical' },
+  { id: 'light-point', name: 'Light point (box, rose, terminals)', unit: 'pc', price: 45, category: 'Electrical' },
+  { id: 'ac-isolator', name: 'AC isolator 20 A', unit: 'pc', price: 180, category: 'Electrical' },
+  { id: 'data-point', name: 'Data / TV outlet', unit: 'pc', price: 120, category: 'Electrical' },
+  { id: 'mcb', name: 'MCB circuit breaker', unit: 'pc', price: 95, category: 'Electrical' },
+  { id: 'db-board', name: 'Distribution board with RCD', unit: 'pc', price: 1650, category: 'Electrical' },
+  { id: 'pipe-ppr-20', name: 'PPR pipe 20 mm (cold)', unit: 'm', price: 28, category: 'Plumbing' },
+  { id: 'pipe-ppr-20-hot', name: 'PPR pipe 20 mm PN20 (hot)', unit: 'm', price: 38, category: 'Plumbing' },
+  { id: 'pipe-upvc-110', name: 'uPVC drain pipe 50–110 mm', unit: 'm', price: 75, category: 'Plumbing' },
+  { id: 'pipe-upvc-50', name: 'uPVC vent pipe 50 mm', unit: 'm', price: 55, category: 'Plumbing' },
+  { id: 'pipe-fittings', name: 'Pipe fittings (elbows, tees, adaptors)', unit: 'pc', price: 14, category: 'Plumbing' },
+  { id: 'angle-valve', name: 'Angle / stop valve', unit: 'pc', price: 95, category: 'Plumbing' },
+  { id: 'floor-drain', name: 'Floor drain / gully trap', unit: 'pc', price: 180, category: 'Plumbing' },
+  { id: 'main-valve', name: 'Main stop valve set + meter tail', unit: 'pc', price: 450, category: 'Plumbing' },
 ];
 
 const KEY = 'fps.prices.v1';

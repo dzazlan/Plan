@@ -1,3 +1,5 @@
+import type { PartFinish } from '../furniture/types';
+
 // Core data model. All lengths are stored in metres, angles in radians.
 // Plan coordinates: +x to the east (right), +y to the south (down on screen).
 // In 3D, plan (x, y) maps to world (x, -, y) and height is +Y.
@@ -93,6 +95,20 @@ export interface Item {
   /** For catalogId 'custom-model', the id of the stored model blob. */
   modelId?: string;
   name?: string;
+  /** Parametric options for generated furniture (seat count, screen size, door count…). */
+  customParams?: Record<string, number | string | boolean>;
+  /** Per-part finish and colour overrides, keyed by part name. */
+  partMaterials?: Record<string, PartFinish>;
+  /** Mirrored left-to-right. */
+  flipped?: boolean;
+  /** Items sharing a group id move, duplicate and delete together. */
+  groupId?: string;
+  /** Snap the back of the item to the nearest wall while moving. */
+  wallSnap?: boolean;
+  /** Keep width, depth and height proportional when resizing. */
+  lockAspect?: boolean;
+  /** Unit price override (MVR) for the furniture estimate. */
+  price?: number;
 }
 
 export type PlantSpecies =
@@ -161,6 +177,32 @@ export interface Site {
   ground: TerrainKind;
 }
 
+/** Service line kinds: two electrical circuits and four plumbing lines. */
+export type MepKind = 'power' | 'lighting' | 'cold' | 'hot' | 'drain' | 'vent';
+
+/** A drawn electrical cable or plumbing pipe run (plan polyline on a level). */
+export interface MepRun {
+  id: string;
+  levelId: string;
+  kind: MepKind;
+  points: Vec2[];
+}
+
+export type LabourTrade = 'mason' | 'tiler' | 'carpenter' | 'electrician' | 'plumber' | 'painter' | 'helper' | 'custom';
+
+/** A labour line: a crew of one trade, paid per day or per hour. */
+export interface LabourRow {
+  id: string;
+  trade: LabourTrade;
+  name: string;
+  workers: number;
+  rate: number;
+  per: 'day' | 'hour';
+  hoursPerDay: number;
+  /** Crew days; null means "estimate from the drawing". */
+  days: number | null;
+}
+
 export interface Project {
   version: 1;
   name: string;
@@ -173,13 +215,16 @@ export interface Project {
   terrain: TerrainStroke[];
   dimensions: Dimension[];
   labels: Label[];
+  mep: MepRun[];
+  /** Labour lines for the estimate. Missing in older projects; defaults are used then. */
+  labour?: LabourRow[];
   site: Site;
 }
 
 export type UnitSystem = 'hybrid' | 'metric' | 'imperial';
 export type Currency = 'MVR' | 'USD';
 
-export type SelectionKind = 'wall' | 'opening' | 'room' | 'item' | 'plant' | 'dimension' | 'label' | 'terrain';
+export type SelectionKind = 'wall' | 'opening' | 'room' | 'item' | 'plant' | 'dimension' | 'label' | 'terrain' | 'mep';
 
 export interface Selection {
   kind: SelectionKind;

@@ -100,6 +100,7 @@ export function emptyProject(name = 'Untitled plan'): Project {
     terrain: [],
     dimensions: [],
     labels: [],
+    mep: [],
     site: { lat: 4.1755, lng: 73.5093, northAngle: 0, plot: [], setback: 1.5, ground: 'sand' },
   };
 }
@@ -121,6 +122,21 @@ export function normalizeProject(raw: unknown): Project {
     terrain: p.terrain ?? [],
     dimensions: p.dimensions ?? [],
     labels: p.labels ?? [],
+    mep: Array.isArray(p.mep) ? p.mep.filter((r) => r && Array.isArray(r.points) && r.points.length >= 2).map((r) => ({ ...r, kind: (['power', 'lighting', 'cold', 'hot', 'drain', 'vent'] as const).includes(r.kind) ? r.kind : 'power' })) : [],
+    labour: Array.isArray(p.labour)
+      ? p.labour
+          .filter((r) => r && typeof r.id === 'string')
+          .map((r) => ({
+            id: r.id,
+            trade: r.trade ?? 'custom',
+            name: typeof r.name === 'string' ? r.name : 'Worker',
+            workers: Number.isFinite(r.workers) ? Math.max(0, r.workers) : 1,
+            rate: Number.isFinite(r.rate) ? Math.max(0, r.rate) : 0,
+            per: r.per === 'hour' ? ('hour' as const) : ('day' as const),
+            hoursPerDay: Number.isFinite(r.hoursPerDay) ? r.hoursPerDay : 8,
+            days: typeof r.days === 'number' && Number.isFinite(r.days) ? r.days : null,
+          }))
+      : undefined,
     site: { ...base.site, ...(p.site ?? {}) },
   };
 }

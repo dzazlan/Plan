@@ -1,11 +1,16 @@
 import * as THREE from 'three';
-import type { Item, Level, Project } from '../core/types';
+import type { Item, Level, MepKind, MepRun, Project } from '../core/types';
+import { MEP_KINDS } from '../mep/mep';
+import { Kit } from '../furniture/kit';
 import { isJoined } from '../core/wallUtils';
 import { buildCeiling, buildFloor, buildOpening, buildWallGeometry, wallMaterialFor } from './builders/walls';
 import { buildFurniture } from './builders/furniture';
 import { CUSTOM_MODEL_ID, catalogEntry } from '../core/catalog';
 import { disposeObject, solid } from './materials3d';
 import { fitInto, loadModelClone } from '../io/modelStore';
+import { generatorFor } from '../furniture/registry';
+import { generatedLight } from '../furniture/build';
+import type { LightSpec } from '../furniture/types';
 
 /**
  * Keeps 3D objects for unchanged entities between rebuilds. Keys are derived from the
@@ -39,6 +44,38 @@ export class SceneCache {
   }
 }
 
+function addLight(outer: THREE.Object3D, s: LightSpec, flipped?: boolean) {
+  const xs = s.xs?.length ? s.xs : [0];
+  const per = s.intensity / xs.length;
+  for (const x of xs) {
+    const light = s.spot ? new THREE.SpotLight(s.color, per * 4, s.distance, Math.PI / 4, 0.5, 1.6) : new THREE.PointLight(s.color, per * 3, s.distance, 1.6);
+    light.position.set(flipped ? -x : x, s.y, 0);
+    if (light instanceof THREE.SpotLight) {
+      light.target.position.set(flipped ? -x : x, s.y - 3, 0);
+      outer.add(light.target);
+    }
+    light.castShadow = false;
+    light.userData.isItemLight = true;
+    outer.add(light);
+  }
+}
+
+const MEP_R: Record<MepKind, number> = { power: 0.01, lighting: 0.009, cold: 0.012, hot: 0.012, drain: 0.028, vent: 0.022 };
+
+function mepObject(r: MepRun, levelHeight: number): THREE.Object3D {
+  const k = MEP_KINDS[r.kind];
+  const y = k.y(levelHeight);
+  const kit = new Kit();
+  const m = solid(k.color, 0.5, 0.1);
+  const rad = MEP_R[r.kind];
+  r.points.forEach((p, i) => {
+    if (i) kit.tube([r.points[i - 1].x, y, r.points[i - 1].y], [p.x, y, p.y], rad, m, 8);
+    kit.sphere(rad * 1.25, p.x, y, p.y, m);
+  });
+  kit.g.userData.mepId = r.id;
+  return kit.g;
+}
+
 function itemObject(item: Item, onAsyncLoad: () => void): THREE.Object3D {
   const outer = new THREE.Group();
   outer.position.set(item.x, item.elevation, item.y);
@@ -56,7 +93,15 @@ function itemObject(item: Item, onAsyncLoad: () => void): THREE.Object3D {
       onAsyncLoad();
     });
   } else {
-    outer.add(buildFurniture(item));
+    const body = buildFurniture(item);
+    if (item.flipped) body.scale.x = -1;
+    outer.add(body);
+  }
+  const gen = generatorFor(item.catalogId);
+  if (gen) {
+    const spec = generatedLight(item, gen);
+    if (spec) addLight(outer, spec, item.flipped);
+    return outer;
   }
   const c = catalogEntry(item.catalogId);
   if (c.light) {
@@ -76,6 +121,8 @@ function itemObject(item: Item, onAsyncLoad: () => void): THREE.Object3D {
 export interface BuildOptions {
   visibleLevels: Set<string>;
   showCeilings: boolean;
+  showElectrical?: boolean;
+  showPlumbing?: boolean;
   onAsyncLoad: () => void;
 }
 
@@ -131,6 +178,12 @@ function buildLevel(project: Project, level: Level, upper: boolean, cache: Scene
         return m;
       }));
     }
+  }
+  for (const r of project.mep ?? []) {
+    if (r.levelId !== level.id) continue;
+    const k = MEP_KINDS[r.kind];
+    if (k.group === 'electrical' ? !opts.showElectrical : !opts.showPlumbing) continue;
+    g.add(cache.get(`mep|${JSON.stringify(r)}|${level.height}`, () => mepObject(r, level.height)));
   }
   for (const it of project.items) {
     if (it.levelId !== level.id) continue;

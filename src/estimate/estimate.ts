@@ -2,6 +2,7 @@ import type { Project } from '../core/types';
 import { polygonArea, wallLength } from '../core/geometry';
 import { WALL_MATERIALS } from '../core/materials';
 import type { PriceItem } from './prices';
+import { MEP_KINDS, mepTakeoff, type MepTakeoff } from '../mep/mep';
 
 export interface QuantityLine {
   priceId: string;
@@ -19,6 +20,9 @@ export interface Takeoff {
   ceilingArea: number;
   roofArea: number;
   lines: QuantityLine[];
+  /** Work quantities used to estimate labour days. */
+  work: { blockM2: number; plasterM2: number; concreteM3: number; tileM2: number; paintM2: number; ceilingM2: number; openings: number };
+  mep: MepTakeoff;
 }
 
 // Rates (per m² of single wall face unless noted). Conservative site rules of thumb.
@@ -60,6 +64,8 @@ export function computeTakeoff(p: Project): Takeoff {
   let paintInt = 0;
   let paintExt = 0;
   let concreteM3 = 0;
+  let blockM2 = 0;
+  let tileM2 = 0;
 
   for (const w of p.walls) {
     const L = wallLength(w);
@@ -72,6 +78,8 @@ export function computeTakeoff(p: Project): Takeoff {
     wallVol += net * w.thickness;
     openArea += oa;
     const kind = WALL_MATERIALS[w.material].estimate;
+    if (kind === 'block' || kind === 'brick' || kind === 'coral' || kind === 'wood') blockM2 += net;
+    if (w.material === 'tile') tileM2 += net;
     const exterior = w.material === 'boundary' || w.thickness >= 0.18;
     switch (kind) {
       case 'block': {
@@ -142,6 +150,7 @@ export function computeTakeoff(p: Project): Takeoff {
       concreteM3 += a * 0.15;
       add('rebar', a * 0.15 * STEEL_KG_PER_M3_SLAB, 'roof slab');
       add('floor-tile', a * WASTE, 'roof terrace tiling');
+      tileM2 += a;
       add('tile-adhesive', a / 4, 'roof tiles');
       continue;
     }
@@ -155,6 +164,7 @@ export function computeTakeoff(p: Project): Takeoff {
     }
     if (r.floor.startsWith('tile') || r.floor === 'marble' || r.floor === 'vinyl') {
       add('floor-tile', a * WASTE, 'floor tiling');
+      tileM2 += a;
       add('tile-adhesive', a / 4, 'floor tiles');
     } else if (r.floor.startsWith('wood') || r.floor === 'deck') add('timber-floor', a * WASTE, 'timber floors');
     if (r.showCeiling) {
@@ -185,7 +195,29 @@ export function computeTakeoff(p: Project): Takeoff {
   add('paint-ext', paintExt * PAINT_L_PER_M2, 'exterior faces');
   add('primer', (paintInt + paintExt) * PRIMER_L_PER_M2, 'all painted surfaces');
 
+  // Electrical and plumbing
+  const mep = mepTakeoff(p);
+  const W = 1.1; // cable/pipe wastage and terminations
+  for (const k of ['power', 'lighting'] as const) add(MEP_KINDS[k].priceId, mep.length[k] * W, `${MEP_KINDS[k].short.toLowerCase()} runs`);
+  add('conduit-20', (mep.length.power + mep.length.lighting) * W, 'cable conduit');
+  add('socket-13a', mep.points.socket, 'socket outlets');
+  add('switch-plate', mep.points.switch, 'switches');
+  add('light-point', mep.points.light, 'light points');
+  add('ac-isolator', mep.points.ac, 'AC points');
+  add('data-point', mep.points.data, 'data / TV points');
+  add('db-board', mep.boards, 'distribution boards');
+  if (mep.boards || mep.length.power || mep.length.lighting) add('mcb', mep.circuits.power + mep.circuits.lighting, 'one per circuit');
+  for (const k of ['cold', 'hot', 'drain', 'vent'] as const) add(MEP_KINDS[k].priceId, mep.length[k] * W, `${MEP_KINDS[k].short.toLowerCase()} lines`);
+  const bends = p.mep.filter((r) => MEP_KINDS[r.kind].group === 'plumbing').reduce((s, r) => s + Math.max(0, r.points.length - 2) + 1, 0);
+  const fixtureCount = mep.fixtures.reduce((s, f) => s + f.count, 0);
+  add('pipe-fittings', bends + fixtureCount * 3, 'bends, tees and fixture tails');
+  add('angle-valve', fixtureCount, 'one per fixture');
+  add('floor-drain', p.items.filter((i) => i.catalogId === 'plumb-drain').length, 'floor drains');
+  add('main-valve', p.items.filter((i) => i.catalogId === 'plumb-inlet').length, 'water main');
+
   return {
+    work: { blockM2, plasterM2: plasterFaces, concreteM3, tileM2, paintM2: paintInt + paintExt, ceilingM2: ceilingArea, openings: p.openings.length },
+    mep,
     floorArea,
     roomAreas,
     wallLength: wallLen,
