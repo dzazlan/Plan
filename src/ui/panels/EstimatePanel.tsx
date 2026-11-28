@@ -1,0 +1,214 @@
+import { useMemo, useState } from 'react';
+import { Download, ExternalLink, Pencil, RotateCcw, Upload } from 'lucide-react';
+import { useProject } from '../../store/projectStore';
+import { useSettings, useUI } from '../../store/uiStore';
+import { computeTakeoff, costLines } from '../../estimate/estimate';
+import { PRICE_SOURCE, usePrices, validatePriceJson, type PriceCategory } from '../../estimate/prices';
+import { formatArea, formatLength, formatMoney, formatQty } from '../../core/units';
+import { Button, Section, Segmented } from '../common';
+import { downloadBlob, pickFile } from '../../io/download';
+
+export default function EstimatePanel() {
+  const project = useProject((s) => s.project);
+  const settings = useSettings();
+  const notify = useUI((s) => s.notify);
+  const { prices, setPrice, replace, reset } = usePrices();
+  const [editing, setEditing] = useState(false);
+  const takeoff = useMemo(() => computeTakeoff(project), [project]);
+  const lines = useMemo(() => costLines(takeoff, prices), [takeoff, prices]);
+  const subtotal = lines.reduce((s, l) => s + l.total, 0);
+  const contingency = (subtotal * settings.contingency) / 100;
+  const money = (v: number) => formatMoney(v, settings.currency, settings.usdRate);
+  const byCat = useMemo(() => {
+    const m = new Map<PriceCategory, typeof lines>();
+    for (const l of lines) m.set(l.item.category, [...(m.get(l.item.category) ?? []), l]);
+    return [...m.entries()];
+  }, [lines]);
+  const priceCats = useMemo(() => {
+    const m = new Map<PriceCategory, typeof prices>();
+    for (const p of prices) m.set(p.category, [...(m.get(p.category) ?? []), p]);
+    return [...m.entries()];
+  }, [prices]);
+
+  const importJson = async () => {
+    const f = await pickFile('.json,application/json');
+    if (!f) return;
+    try {
+      const list = validatePriceJson(JSON.parse(await f.text()));
+      if (!list) throw new Error('invalid');
+      replace(list);
+      notify(`Imported ${list.length} prices`);
+    } catch {
+      notify('That file is not a valid price list (expected an array of {id, name, unit, price, category})');
+    }
+  };
+
+  const Link = ({ cat }: { cat: string }) => (
+    <a href={PRICE_SOURCE} target="_blank" rel="noreferrer" title={`Check latest ${cat} prices on price.mv`} className="inline-flex items-center gap-0.5 text-[10px] font-medium normal-case tracking-normal text-cyan-700 hover:underline dark:text-cyan-400">
+      price.mv <ExternalLink size={10} />
+    </a>
+  );
+
+  return (
+    <div>
+      <Section title="Live takeoff">
+        <div className="grid grid-cols-2 gap-1.5 text-xs">
+          <Stat label="Floor area" value={formatArea(takeoff.floorArea, settings.units)} />
+          <Stat label="Wall surface (both faces)" value={formatArea(takeoff.wallFaceArea, settings.units)} />
+          <Stat label="Wall length" value={formatLength(takeoff.wallLength, settings.units)} />
+          <Stat label="Openings" value={formatArea(takeoff.openingsArea, settings.units)} />
+          <Stat label="Ceilings" value={formatArea(takeoff.ceilingArea, settings.units)} />
+          <Stat label="Roof" value={formatArea(takeoff.roofArea, settings.units)} />
+        </div>
+        {takeoff.roomAreas.length > 0 && (
+          <details className="mt-2 text-xs">
+            <summary className="cursor-pointer text-slate-500">Room areas ({takeoff.roomAreas.length})</summary>
+            <div className="mt-1 space-y-0.5">
+              {takeoff.roomAreas.map((r, i) => (
+                <div key={i} className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
+                  <span className="truncate">
+                    {r.name} <span className="text-slate-400">· {r.level}</span>
+                  </span>
+                  <span className="shrink-0">{formatArea(r.area, settings.units)}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </Section>
+
+      <Section title="Material cost estimate" right={<Segmented small value={settings.currency} onChange={(v) => settings.update({ currency: v })} options={[{ value: 'MVR', label: 'MVR' }, { value: 'USD', label: 'USD' }]} />}>
+        {lines.length === 0 ? (
+          <p className="text-xs text-slate-500">Draw walls and rooms to see quantities and costs.</p>
+        ) : (
+          <div className="space-y-3">
+            {byCat.map(([cat, ls]) => (
+              <div key={cat}>
+                <div className="mb-1 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                  {cat} <Link cat={cat} />
+                </div>
+                {ls.map((l) => (
+                  <div key={l.priceId} className="flex items-start justify-between gap-2 border-b border-slate-100 py-1 text-xs last:border-0 dark:border-slate-800" title={l.note}>
+                    <div className="min-w-0">
+                      <div className="truncate text-slate-800 dark:text-slate-100">{l.item.name}</div>
+                      <div className="text-[10.5px] text-slate-500">
+                        {formatQty(l.qty, 2)} {l.item.unit} × {money(l.item.price)}
+                      </div>
+                    </div>
+                    <div className="shrink-0 font-medium text-slate-800 dark:text-slate-100">{money(l.total)}</div>
+                  </div>
+                ))}
+              </div>
+            ))}
+            <div className="space-y-1 rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-800">
+              <Row label="Materials subtotal" value={money(subtotal)} />
+              <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                <span className="flex items-center gap-1">
+                  Contingency
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    value={settings.contingency}
+                    onChange={(e) => settings.update({ contingency: Math.max(0, Math.min(50, parseFloat(e.target.value) || 0)) })}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    className="w-12 rounded border border-slate-300 bg-white px-1 text-right dark:border-slate-600 dark:bg-slate-900"
+                  />
+                  %
+                </span>
+                <span>{money(contingency)}</span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200 pt-1 text-sm font-semibold text-slate-900 dark:border-slate-700 dark:text-white">
+                <span>Estimated total</span>
+                <span>{money(subtotal + contingency)}</span>
+              </div>
+              {settings.currency === 'USD' && <div className="text-[10px] text-slate-500">Converted at 1 USD = MVR {settings.usdRate.toFixed(2)} (change in Settings)</div>}
+            </div>
+            <p className="text-[10.5px] leading-snug text-slate-500">
+              Materials only (no labour, MEP or fittings). Quantities use standard rules of thumb incl. ~7% waste. Rates are a baseline modelled on{' '}
+              <a href={PRICE_SOURCE} target="_blank" rel="noreferrer" className="text-cyan-700 underline dark:text-cyan-400">
+                price.mv construction materials
+              </a>{' '}
+              — check and edit them below.
+            </p>
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="Price list (MVR)"
+        right={
+          <button className="flex items-center gap-1 text-[11px] text-cyan-700 hover:underline dark:text-cyan-400" onClick={() => setEditing((v) => !v)}>
+            <Pencil size={11} /> {editing ? 'Done' : 'Edit rates'}
+          </button>
+        }
+      >
+        {editing && (
+          <div className="mb-2 space-y-3">
+            {priceCats.map(([cat, ps]) => (
+              <div key={cat}>
+                <div className="mb-1 flex items-center justify-between text-[10.5px] font-semibold uppercase tracking-wide text-slate-500">
+                  {cat} <Link cat={cat} />
+                </div>
+                {ps.map((p) => (
+                  <div key={p.id} className="flex items-center gap-2 py-0.5 text-xs">
+                    <span className="min-w-0 flex-1 truncate text-slate-700 dark:text-slate-200" title={p.name}>
+                      {p.name}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      defaultValue={p.price}
+                      key={`${p.id}-${p.price}`}
+                      onBlur={(e) => {
+                        const v = parseFloat(e.target.value);
+                        if (!isNaN(v) && v >= 0 && v !== p.price) setPrice(p.id, v);
+                      }}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                      }}
+                      className="w-20 rounded border border-slate-300 bg-white px-1 py-0.5 text-right dark:border-slate-600 dark:bg-slate-900"
+                    />
+                    <span className="w-9 text-[10px] text-slate-400">/{p.unit}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="grid grid-cols-3 gap-1.5">
+          <Button className="!px-1 text-xs" onClick={() => downloadBlob(new Blob([JSON.stringify(prices, null, 2)], { type: 'application/json' }), 'mvr-material-prices.json')}>
+            <Download size={13} /> Export
+          </Button>
+          <Button className="!px-1 text-xs" onClick={importJson}>
+            <Upload size={13} /> Import
+          </Button>
+          <Button className="!px-1 text-xs" onClick={() => (reset(), notify('Prices reset to the baseline'))}>
+            <RotateCcw size={13} /> Reset
+          </Button>
+        </div>
+        <p className="mt-2 text-[10.5px] text-slate-500">Rates are saved in this browser. Share the JSON to keep a team on the same prices.</p>
+      </Section>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-slate-200 px-2 py-1.5 dark:border-slate-700">
+      <div className="text-[10px] text-slate-500">{label}</div>
+      <div className="text-[12.5px] font-semibold text-slate-800 dark:text-slate-100">{value}</div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between text-slate-600 dark:text-slate-300">
+      <span>{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+}

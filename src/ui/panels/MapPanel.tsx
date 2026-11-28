@@ -1,0 +1,130 @@
+import { Map as MapIcon, Navigation, Trash2 } from 'lucide-react';
+import { useProject, mutate } from '../../store/projectStore';
+import { useSettings, useUI } from '../../store/uiStore';
+import { Button, Field, LengthInput, NumberInput, Section, Segmented } from '../common';
+import { dist, polygonArea, polygonPerimeter } from '../../core/geometry';
+import { formatArea, formatLength } from '../../core/units';
+
+export default function MapPanel() {
+  const site = useProject((s) => s.project.site);
+  const settings = useSettings();
+  const ui = useUI();
+  const upd = (fn: (s: typeof site) => void) =>
+    mutate((p) => {
+      fn(p.site);
+    });
+
+  return (
+    <div>
+      <Section title="Satellite plot">
+        <Button variant="primary" className="w-full" onClick={() => ui.set({ view: 'map' })}>
+          <MapIcon size={15} /> Open map view
+        </Button>
+        <p className="mt-2 text-[11px] leading-snug text-slate-500">
+          Trace your property boundary over high-resolution imagery. The plot, setback line and edge lengths are true to scale and sync to the 2D plan, 3D view and PDF.
+        </p>
+        <div className="mt-2">
+          <Segmented
+            value={settings.mapProvider}
+            onChange={(v) => {
+              if (v === 'google' && !settings.googleKey) {
+                ui.set({ showSettings: true });
+                ui.notify('Add your Google Maps API key in Settings to use Google imagery');
+              }
+              settings.update({ mapProvider: v });
+            }}
+            options={[
+              { value: 'esri', label: 'Esri World Imagery' },
+              { value: 'google', label: 'Google (API key)' },
+            ]}
+          />
+        </div>
+      </Section>
+
+      <Section title="Site location (sun & map)">
+        <div className="grid grid-cols-2 gap-2">
+          <NumberInput label="Latitude" step={0.0001} value={site.lat} onChange={(v) => upd((s) => (s.lat = Math.max(-89, Math.min(89, v))))} />
+          <NumberInput label="Longitude" step={0.0001} value={site.lng} onChange={(v) => upd((s) => (s.lng = ((v + 540) % 360) - 180))} />
+        </div>
+        <div className="mt-2 flex gap-2">
+          <Button
+            className="flex-1"
+            onClick={() => {
+              if (!navigator.geolocation) return ui.notify('Geolocation is not available');
+              navigator.geolocation.getCurrentPosition(
+                (pos) =>
+                  upd((s) => {
+                    s.lat = pos.coords.latitude;
+                    s.lng = pos.coords.longitude;
+                  }),
+                () => ui.notify('Location permission denied'),
+              );
+            }}
+          >
+            <Navigation size={14} /> Use my location
+          </Button>
+          <Button
+            className="flex-1"
+            onClick={() =>
+              upd((s) => {
+                s.lat = 4.1755;
+                s.lng = 73.5093;
+              })
+            }
+          >
+            Malé
+          </Button>
+        </div>
+        <Field label={`Plan rotation from true north: ${site.northAngle.toFixed(0)}°`}>
+          <input type="range" min={-180} max={180} step={1} value={site.northAngle} onChange={(e) => upd((s) => (s.northAngle = parseFloat(e.target.value)))} className="w-full accent-cyan-600" />
+        </Field>
+        <p className="text-[11px] text-slate-500">Rotating the plan turns the compass, the map overlay and the 3D sun direction together.</p>
+      </Section>
+
+      <Section
+        title="Plot boundary"
+        right={
+          site.plot.length > 0 && (
+            <button
+              className="text-slate-400 hover:text-red-600"
+              title="Clear plot"
+              onClick={() =>
+                upd((s) => {
+                  s.plot = [];
+                })
+              }
+            >
+              <Trash2 size={14} />
+            </button>
+          )
+        }
+      >
+        {site.plot.length >= 3 ? (
+          <div className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex justify-between">
+              <span>Area</span>
+              <b>{formatArea(Math.abs(polygonArea(site.plot)), settings.units)}</b>
+            </div>
+            <div className="flex justify-between">
+              <span>Perimeter</span>
+              <b>{formatLength(polygonPerimeter(site.plot), settings.units)}</b>
+            </div>
+            <div className="mt-1 max-h-32 overflow-y-auto rounded border border-slate-200 dark:border-slate-700">
+              {site.plot.map((p, i) => (
+                <div key={i} className="flex justify-between border-b border-slate-100 px-2 py-0.5 last:border-0 dark:border-slate-800">
+                  <span>Edge {i + 1}</span>
+                  <span>{formatLength(dist(p, site.plot[(i + 1) % site.plot.length]), settings.units)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="text-[11px] text-slate-500">No plot yet. Open the map view and click “Trace plot boundary”.</p>
+        )}
+        <div className="mt-2">
+          <LengthInput label="Building setback" value={site.setback} onChange={(v) => upd((s) => (s.setback = Math.max(0, v)))} />
+        </div>
+      </Section>
+    </div>
+  );
+}

@@ -1,0 +1,187 @@
+// Core data model. All lengths are stored in metres, angles in radians.
+// Plan coordinates: +x to the east (right), +y to the south (down on screen).
+// In 3D, plan (x, y) maps to world (x, -, y) and height is +Y.
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export type WallMaterialId =
+  | 'concrete'
+  | 'brick'
+  | 'coral'
+  | 'drywall'
+  | 'glass'
+  | 'wood'
+  | 'tile'
+  | 'plaster'
+  | 'boundary';
+
+export type FloorMaterialId =
+  | 'tile-white'
+  | 'tile-terrazzo'
+  | 'wood-oak'
+  | 'wood-dark'
+  | 'concrete'
+  | 'marble'
+  | 'carpet'
+  | 'vinyl'
+  | 'deck';
+
+export interface Wall {
+  id: string;
+  levelId: string;
+  a: Vec2;
+  b: Vec2;
+  /** Sagitta of a circular arc between a and b (0 = straight). Positive bulges to the left of a→b. */
+  bulge: number;
+  thickness: number;
+  height: number;
+  /** Height at end b; when different from `height` the wall top slopes. */
+  heightEnd: number;
+  material: WallMaterialId;
+  color: string;
+}
+
+export type OpeningKind =
+  | 'door-single'
+  | 'door-double'
+  | 'door-sliding'
+  | 'door-glass'
+  | 'window'
+  | 'window-wide'
+  | 'window-fixed'
+  | 'opening';
+
+export interface Opening {
+  id: string;
+  wallId: string;
+  kind: OpeningKind;
+  /** Position of the opening centre along the wall, 0..1 of its length. */
+  t: number;
+  width: number;
+  height: number;
+  sill: number;
+  /** Mirror the swing side of doors. */
+  flip: boolean;
+}
+
+export interface Room {
+  id: string;
+  levelId: string;
+  name: string;
+  points: Vec2[];
+  floor: FloorMaterialId;
+  floorColor: string;
+  ceilingColor: string;
+  showCeiling: boolean;
+}
+
+export interface Item {
+  id: string;
+  levelId: string;
+  catalogId: string;
+  x: number;
+  y: number;
+  rotation: number;
+  width: number;
+  depth: number;
+  height: number;
+  elevation: number;
+  color: string;
+  /** For catalogId 'custom-model', the id of the stored model blob. */
+  modelId?: string;
+  name?: string;
+}
+
+export type PlantSpecies =
+  | 'coconut'
+  | 'pandanus'
+  | 'breadfruit'
+  | 'banana'
+  | 'papaya'
+  | 'bougainvillea'
+  | 'hibiscus'
+  | 'frangipani'
+  | 'sea-almond'
+  | 'coastal-shrub';
+
+export interface Plant {
+  id: string;
+  species: PlantSpecies;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+}
+
+export type TerrainKind = 'grass' | 'sand' | 'paver' | 'soil' | 'water' | 'gravel';
+
+export interface TerrainStroke {
+  id: string;
+  kind: TerrainKind;
+  radius: number;
+  points: Vec2[];
+}
+
+export interface Dimension {
+  id: string;
+  levelId: string;
+  a: Vec2;
+  b: Vec2;
+  offset: number;
+}
+
+export interface Label {
+  id: string;
+  levelId: string;
+  x: number;
+  y: number;
+  text: string;
+  size: number;
+  color: string;
+}
+
+export interface Level {
+  id: string;
+  name: string;
+  elevation: number;
+  height: number;
+  visible: boolean;
+}
+
+export interface Site {
+  lat: number;
+  lng: number;
+  /** Clockwise rotation (degrees) of the plan's "up" direction from true north. */
+  northAngle: number;
+  plot: Vec2[];
+  setback: number;
+  ground: TerrainKind;
+}
+
+export interface Project {
+  version: 1;
+  name: string;
+  levels: Level[];
+  walls: Wall[];
+  openings: Opening[];
+  rooms: Room[];
+  items: Item[];
+  plants: Plant[];
+  terrain: TerrainStroke[];
+  dimensions: Dimension[];
+  labels: Label[];
+  site: Site;
+}
+
+export type UnitSystem = 'hybrid' | 'metric' | 'imperial';
+export type Currency = 'MVR' | 'USD';
+
+export type SelectionKind = 'wall' | 'opening' | 'room' | 'item' | 'plant' | 'dimension' | 'label' | 'terrain';
+
+export interface Selection {
+  kind: SelectionKind;
+  id: string;
+}

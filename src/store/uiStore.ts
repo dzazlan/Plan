@@ -1,0 +1,176 @@
+import { create } from 'zustand';
+import type { Currency, OpeningKind, PlantSpecies, Selection, TerrainKind, UnitSystem, Vec2 } from '../core/types';
+
+export type Tool =
+  | 'select'
+  | 'pan'
+  | 'wall'
+  | 'arc'
+  | 'rect'
+  | 'room'
+  | 'opening'
+  | 'item'
+  | 'dimension'
+  | 'label'
+  | 'measure'
+  | 'plant'
+  | 'terrain'
+  | 'erase-terrain';
+
+export type ViewMode = '2d' | '3d' | 'split' | 'map';
+export type SidebarTab = 'build' | 'furnish' | 'garden' | 'map' | 'scan' | 'estimate';
+export type CameraMode = 'orbit' | 'walk';
+
+export interface TraceOverlay {
+  dataUrl: string;
+  widthPx: number;
+  heightPx: number;
+  /** metres per image pixel */
+  scale: number;
+  x: number;
+  y: number;
+  opacity: number;
+  visible: boolean;
+}
+
+interface UIState {
+  tool: Tool;
+  placeOpening: OpeningKind;
+  placeCatalogId: string;
+  placeModelId?: string;
+  placePlant: PlantSpecies;
+  terrainKind: TerrainKind;
+  brushRadius: number;
+  selection: Selection | null;
+  activeLevelId: string;
+  view: ViewMode;
+  sidebarTab: SidebarTab;
+  sidebarOpen: boolean;
+  cameraMode: CameraMode;
+  eyeHeight: number;
+  showHelp: boolean;
+  showSettings: boolean;
+  showTemplates: boolean;
+  showExport: boolean;
+  dragging: boolean;
+  cursor: Vec2 | null;
+  overlay: TraceOverlay | null;
+  measure3d: boolean;
+  recording: boolean;
+  toast: string | null;
+  set: (p: Partial<UIState>) => void;
+  setTool: (t: Tool) => void;
+  select: (s: Selection | null) => void;
+  notify: (msg: string) => void;
+}
+
+let toastTimer: number | undefined;
+
+export const useUI = create<UIState>((set, get) => ({
+  tool: 'select',
+  placeOpening: 'door-single',
+  placeCatalogId: 'sofa-3',
+  placePlant: 'coconut',
+  terrainKind: 'grass',
+  brushRadius: 1,
+  selection: null,
+  activeLevelId: '',
+  view: 'split',
+  sidebarTab: 'build',
+  sidebarOpen: true,
+  cameraMode: 'orbit',
+  eyeHeight: 1.6,
+  showHelp: false,
+  showSettings: false,
+  showTemplates: false,
+  showExport: false,
+  dragging: false,
+  cursor: null,
+  overlay: null,
+  measure3d: false,
+  recording: false,
+  toast: null,
+  set: (p) => set(p),
+  setTool: (tool) => set({ tool, selection: tool === 'select' ? get().selection : null }),
+  select: (selection) => set({ selection }),
+  notify: (toast) => {
+    window.clearTimeout(toastTimer);
+    set({ toast });
+    toastTimer = window.setTimeout(() => set({ toast: null }), 2600);
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// Persisted user settings
+
+export interface Settings {
+  units: UnitSystem;
+  currency: Currency;
+  usdRate: number;
+  theme: 'light' | 'dark';
+  gridSize: number;
+  snapGrid: boolean;
+  snapAngle: boolean;
+  showDimensions: boolean;
+  showGhost: boolean;
+  mapProvider: 'esri' | 'google';
+  googleKey: string;
+  month: number;
+  day: number;
+  hour: number;
+  shadows: boolean;
+  defaultWallThickness: number;
+  defaultWallHeight: number;
+  contingency: number;
+}
+
+const SETTINGS_KEY = 'fps.settings.v1';
+
+const DEFAULT_SETTINGS: Settings = {
+  units: 'hybrid',
+  currency: 'MVR',
+  usdRate: 15.42,
+  theme: window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  gridSize: 0.1524,
+  snapGrid: true,
+  snapAngle: true,
+  showDimensions: true,
+  showGhost: true,
+  mapProvider: 'esri',
+  googleKey: '',
+  month: 3,
+  day: 21,
+  hour: 14,
+  shadows: true,
+  defaultWallThickness: 0.15,
+  defaultWallHeight: 3,
+  contingency: 10,
+};
+
+function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_SETTINGS;
+}
+
+interface SettingsState extends Settings {
+  update: (p: Partial<Settings>) => void;
+}
+
+export const useSettings = create<SettingsState>((set, get) => ({
+  ...loadSettings(),
+  update: (p) => {
+    set(p);
+    const { update: _u, ...rest } = get();
+    void _u;
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(rest));
+    } catch {
+      /* ignore */
+    }
+  },
+}));
