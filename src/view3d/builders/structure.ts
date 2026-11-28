@@ -162,18 +162,19 @@ export function buildRoof(p: Project, roof: Roof): THREE.Group {
   g.add(meshFrom(roofSurface(m, tris, -T, false), under));
   // fascia round the eave
   const E = polygonArea(m.eave) < 0 ? [...m.eave].reverse() : m.eave;
-  g.add(meshFrom(band(E, true, (q) => m.height(q) - T, (q) => m.height(q)), solid(roof.type === 'flat' ? roof.color : '#f4f1ea', 0.7, 0, { side: THREE.DoubleSide })));
+  g.add(meshFrom(band(E, true, (q) => m.height(q) - T, (q) => m.height(q)), solid(roof.type === 'flat' ? '#d6d3cc' : '#f4f1ea', 0.7, 0, { side: THREE.DoubleSide })));
   // gable / mono-pitch infill walls on the wall line, from the wall tops up to the roof underside
   const wallLine = offsetPolygon(m.footprint, 0.075);
   const infill = band(wallLine, true, () => base, (q) => m.height(q) - T, 0.1);
   if (infill.length) g.add(meshFrom(infill, solid('#efece6', 0.9, 0, { side: THREE.DoubleSide })));
   // parapet for flat roofs
   if (roof.type === 'flat' && roof.parapet > 0.01) {
-    const outer = E;
-    const inner = offsetPolygon(E, 0.15);
+    // parapet stands on the wall line; any overhang stays as a slab ledge outside it
+    const outer = offsetPolygon(m.footprint, 0.001);
+    const inner = offsetPolygon(m.footprint, 0.15);
     const topH = base + roof.raise + T + roof.parapet;
     const par = solid('#efece6', 0.9, 0, { side: THREE.DoubleSide });
-    g.add(meshFrom(band(outer, true, () => base + roof.raise, () => topH), par));
+    g.add(meshFrom(band(outer, true, () => base + roof.raise + T, () => topH), par));
     g.add(meshFrom(band(inner, true, () => base + roof.raise + T, () => topH), par));
     // coping
     const cap: number[] = [];
