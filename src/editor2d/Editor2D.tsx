@@ -4,7 +4,9 @@ import type Konva from 'konva';
 import { Maximize, Minus, Plus } from 'lucide-react';
 import { useProject, mutate, getProject } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
-import { moveJoinedEndpoint, useActiveLevelId } from '../store/actions';
+import { createItem, groupMembers, moveJoinedEndpoint, useActiveLevelId } from '../store/actions';
+import { wallSnapOn, wallSnapPose } from '../furniture/placement';
+import { favoriteById } from '../store/favorites';
 import type { Item, Plant, Project, Room, TerrainStroke, Vec2, Wall, Dimension, Label, Opening } from '../core/types';
 import { add, boundsOf, dist, norm, perp, polygonCentroid, projectOnWall, rotate, scale as sc, snap, sub, uid, wallLength, wallOutline, wallPointAt } from '../core/geometry';
 import { formatLength, formatAngle, parseLength } from '../core/units';
@@ -28,7 +30,7 @@ import {
   TerrainLayer,
   WallShape,
 } from './layers';
-import { planSymbol } from './symbols';
+import { itemSymbols } from './symbols';
 
 type KEvt = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
 
@@ -82,6 +84,7 @@ export default function Editor2D() {
   const settings = useSettings();
   const tool = useUI((s) => s.tool);
   const selection = useUI((s) => s.selection);
+  const multi = useUI((s) => s.multi);
   const overlay = useUI((s) => s.overlay);
   const levelId = useActiveLevelId();
   const ui = useUI.getState;
@@ -242,6 +245,14 @@ export default function Editor2D() {
   };
   const onItemDown = (it: Item) => (e: KEvt) => {
     if (!canSelect || !begin(e)) return;
+    const ev = e.evt as MouseEvent;
+    const cur = ui().selection;
+    if (ev.shiftKey && cur?.kind === 'item' && cur.id !== it.id) {
+      // Shift-click picks extra items for grouping.
+      const m = ui().multi;
+      ui().set({ multi: m.includes(it.id) ? m.filter((x) => x !== it.id) : [...m, it.id] });
+      return;
+    }
     ui().select({ kind: 'item', id: it.id });
     const p = pointer()!;
     drag.current = { type: 'item-move', id: it.id, grab: sub(p, it), moved: false };
@@ -358,9 +369,9 @@ export default function Editor2D() {
         return;
       }
       case 'item': {
-        const c = catalogEntry(ui().placeCatalogId);
+        const ref = ui().placeCatalogId;
         const p = gridSnap(raw);
-        const it = makeItem(levelId, c.id, p.x, p.y, ui().placeModelId ? { modelId: ui().placeModelId, name: ui().placeModelId ? 'Imported model' : undefined } : {});
+        const it = ui().placeModelId ? makeItem(levelId, ref, p.x, p.y, { modelId: ui().placeModelId, name: 'Imported model' }) : createItem(levelId, ref, p.x, p.y);
         if (ui().placeModelId) {
           const meta = getProject().items.find((i) => i.modelId === ui().placeModelId);
           if (meta) Object.assign(it, { width: meta.width, depth: meta.depth, height: meta.height, name: meta.name });
@@ -561,13 +572,21 @@ export default function Editor2D() {
       case 'item-move': {
         startMutation(d);
         const target = sub(raw, d.grab);
-        const s = alignItem(target, d.id);
+        const cur = getProject().items.find((x) => x.id === d.id);
+        const lone = cur && !cur.groupId;
+        const pose = cur && lone && wallSnapOn(cur) && !keys.current.alt ? wallSnapPose(walls, cur, target, 0.35) : null;
+        const s = pose ?? alignItem(target, d.id);
+        if (pose) setHover({ p: pose, kind: 'wall', guides: [] });
         live((p) => {
           const it = p.items.find((x) => x.id === d.id);
-          if (it) {
-            it.x = s.x;
-            it.y = s.y;
+          if (!it) return;
+          const dx = s.x - it.x;
+          const dy = s.y - it.y;
+          for (const m of groupMembers(p, it.id)) {
+            m.x += dx;
+            m.y += dy;
           }
+          if (pose) it.rotation = pose.rotation;
         });
         return;
       }
@@ -835,7 +854,7 @@ export default function Editor2D() {
     if (!raw) return;
     e.preventDefault();
     e.stopPropagation();
-    let data: { type: 'opening' | 'item' | 'plant'; id: string };
+    let data: { type: 'opening' | 'item' | 'plant' | 'favorite'; id: string };
     try {
       data = JSON.parse(raw);
     } catch {
@@ -856,9 +875,9 @@ export default function Editor2D() {
         p.openings.push(o);
       });
       ui().set({ selection: { kind: 'opening', id: o.id }, tool: 'select' });
-    } else if (data.type === 'item') {
+    } else if (data.type === 'item' || data.type === 'favorite') {
       const p = gridSnap(w);
-      const it = makeItem(levelId, data.id, p.x, p.y);
+      const it = createItem(levelId, data.type === 'favorite' ? `fav:${data.id}` : data.id, p.x, p.y);
       mutate((d) => {
         d.items.push(it);
       });
@@ -944,7 +963,15 @@ export default function Editor2D() {
               .slice()
               .sort((a, b) => a.elevation - b.elevation)
               .map((it) => (
-                <ItemShape key={it.id} item={it} scale={s} selected={selItem?.id === it.id} onDown={onItemDown(it)} dark={dark} />
+                <ItemShape
+                  key={it.id}
+                  item={it}
+                  scale={s}
+                  selected={selItem?.id === it.id || multi.includes(it.id) || (!!selItem?.groupId && it.groupId === selItem.groupId)}
+                  onDown={onItemDown(it)}
+                  dark={dark}
+                  clearance={settings.showClearance}
+                />
               ))}
             <Group opacity={isGroundLevel ? 1 : 0.35} listening={isGroundLevel}>
               {project.plants.map((pl) => (
@@ -1102,10 +1129,13 @@ export default function Editor2D() {
               return <Line points={flat(wallOutline(w, w.thickness + 0.08, t - half, t + half))} closed fill="rgba(8,145,178,0.45)" stroke={SEL} strokeWidth={1.5 / s} />;
             })()}
             {tool === 'item' && hp && (() => {
-              const c = catalogEntry(useUI.getState().placeCatalogId);
+              const ref = useUI.getState().placeCatalogId;
+              const fav = ref.startsWith('fav:') ? favoriteById(ref.slice(4)) : undefined;
+              const c = catalogEntry(ref);
+              const ghost = fav ? fav.item : { catalogId: c.id, width: c.width, depth: c.depth, height: c.height };
               return (
                 <Group x={hp.x} y={hp.y} opacity={0.6} listening={false}>
-                  <SymbolShapes syms={planSymbol(c.id, c.width, c.depth)} stroke={SEL} fill="rgba(8,145,178,0.15)" sw={1.5 / s} />
+                  <SymbolShapes syms={itemSymbols(ghost)} stroke={SEL} fill="rgba(8,145,178,0.15)" sw={1.5 / s} />
                 </Group>
               );
             })()}

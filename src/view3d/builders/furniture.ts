@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { Item } from '../../core/types';
 import { glassMaterial, solid } from '../materials3d';
+import { generatorFor } from '../../furniture/registry';
+import { buildGenerated } from '../../furniture/build';
 
 // Procedural furniture. Each builder works in item-local space:
 // x across the width, z across the depth (front faces +z), y up from the floor.
@@ -158,6 +160,8 @@ function plantPot(k: Kit, w: number, h: number) {
 }
 
 export function buildFurniture(item: Item): THREE.Group {
+  const gen = generatorFor(item.catalogId);
+  if (gen) return buildGenerated(item, gen);
   const k = new Kit();
   const { width: w, depth: d, height: h, color } = item;
   const main = solid(color, 0.7);

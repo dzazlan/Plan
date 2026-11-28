@@ -42,6 +42,8 @@ interface UIState {
   terrainKind: TerrainKind;
   brushRadius: number;
   selection: Selection | null;
+  /** Extra items picked with Shift-click, for grouping. */
+  multi: string[];
   activeLevelId: string;
   view: ViewMode;
   sidebarTab: SidebarTab;
@@ -69,11 +71,12 @@ let toastTimer: number | undefined;
 export const useUI = create<UIState>((set, get) => ({
   tool: 'select',
   placeOpening: 'door-single',
-  placeCatalogId: 'sofa-3',
+  placeCatalogId: 'sofa-classic-3',
   placePlant: 'coconut',
   terrainKind: 'grass',
   brushRadius: 1,
   selection: null,
+  multi: [],
   activeLevelId: '',
   view: 'split',
   sidebarTab: 'build',
@@ -91,8 +94,8 @@ export const useUI = create<UIState>((set, get) => ({
   recording: false,
   toast: null,
   set: (p) => set(p),
-  setTool: (tool) => set({ tool, selection: tool === 'select' ? get().selection : null }),
-  select: (selection) => set({ selection }),
+  setTool: (tool) => set({ tool, selection: tool === 'select' ? get().selection : null, multi: [] }),
+  select: (selection) => set({ selection, multi: [] }),
   notify: (toast) => {
     window.clearTimeout(toastTimer);
     set({ toast });
@@ -113,6 +116,7 @@ export interface Settings {
   snapAngle: boolean;
   showDimensions: boolean;
   showGhost: boolean;
+  showClearance: boolean;
   mapProvider: 'esri' | 'google';
   googleKey: string;
   month: number;
@@ -136,6 +140,7 @@ const DEFAULT_SETTINGS: Settings = {
   snapAngle: true,
   showDimensions: true,
   showGhost: true,
+  showClearance: false,
   mapProvider: 'esri',
   googleKey: '',
   month: 3,

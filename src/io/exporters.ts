@@ -6,7 +6,7 @@ import type { Project, UnitSystem, Vec2, Wall, Opening } from '../core/types';
 import { add, boundsOf, norm, perp, polygonArea, polygonCentroid, rotate, scale as sc, sub, wallLength, wallOutline, wallPointAt, wallTangentAt, dist } from '../core/geometry';
 import { isJoined, wallSpans } from '../core/wallUtils';
 import { formatArea, formatLength } from '../core/units';
-import { planSymbol } from '../editor2d/symbols';
+import { itemSymbols, type Sym } from '../editor2d/symbols';
 import { WALL_FILL_2D } from '../editor2d/layers';
 import { isDoor } from '../core/factory';
 import { registry } from '../core/registry';
@@ -70,7 +70,7 @@ function openingLines(w: Wall, o: Opening): PlanPrims['lines'] {
   return out;
 }
 
-function symbolLines(syms: ReturnType<typeof planSymbol>, x: number, y: number, rot: number): Vec2[][] {
+function symbolLines(syms: Sym[], x: number, y: number, rot: number): Vec2[][] {
   const tf = (p: Vec2) => add(rotate(p, rot), { x, y });
   const out: Vec2[][] = [];
   for (const s of syms) {
@@ -126,7 +126,7 @@ export function planPrimitives(p: Project, levelId: string, units: UnitSystem): 
     }
   }
   for (const it of p.items.filter((i) => i.levelId === levelId)) {
-    for (const pts of symbolLines(planSymbol(it.catalogId, it.width, it.depth), it.x, it.y, it.rotation)) prims.lines.push({ pts, color: '#475569', width: 0.35 });
+    for (const pts of symbolLines(itemSymbols(it), it.x, it.y, it.rotation)) prims.lines.push({ pts, color: '#475569', width: 0.35 });
   }
   for (const d of p.dimensions.filter((x) => x.levelId === levelId)) {
     const n = perp(norm(sub(d.b, d.a)));

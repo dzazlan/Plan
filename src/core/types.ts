@@ -1,3 +1,5 @@
+import type { PartFinish } from '../furniture/types';
+
 // Core data model. All lengths are stored in metres, angles in radians.
 // Plan coordinates: +x to the east (right), +y to the south (down on screen).
 // In 3D, plan (x, y) maps to world (x, -, y) and height is +Y.
@@ -93,6 +95,20 @@ export interface Item {
   /** For catalogId 'custom-model', the id of the stored model blob. */
   modelId?: string;
   name?: string;
+  /** Parametric options for generated furniture (seat count, screen size, door count…). */
+  customParams?: Record<string, number | string | boolean>;
+  /** Per-part finish and colour overrides, keyed by part name. */
+  partMaterials?: Record<string, PartFinish>;
+  /** Mirrored left-to-right. */
+  flipped?: boolean;
+  /** Items sharing a group id move, duplicate and delete together. */
+  groupId?: string;
+  /** Snap the back of the item to the nearest wall while moving. */
+  wallSnap?: boolean;
+  /** Keep width, depth and height proportional when resizing. */
+  lockAspect?: boolean;
+  /** Unit price override (MVR) for the furniture estimate. */
+  price?: number;
 }
 
 export type PlantSpecies =

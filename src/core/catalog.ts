@@ -1,4 +1,6 @@
 import type { PlantSpecies } from './types';
+import { GENERATORS } from '../furniture/registry';
+import type { FurnCategory } from '../furniture/types';
 
 export type CatalogGroup = 'home' | 'office' | 'outdoor' | 'build' | 'lighting';
 
@@ -14,6 +16,13 @@ export interface CatalogEntry {
   color: string;
   tags?: string;
   light?: { color: string; intensity: number; distance: number; spot?: boolean };
+  /** Superseded by a parametric generator: still builds for old projects, hidden from the catalog. */
+  hidden?: boolean;
+  /** Built by a parametric generator (src/furniture). */
+  generated?: boolean;
+  furnCategory?: FurnCategory;
+  wallMount?: boolean;
+  ceilingMount?: boolean;
 }
 
 const e = (
@@ -109,6 +118,36 @@ export const CATALOG: CatalogEntry[] = [
   e('floor-lamp', 'Floor lamp', 'lighting', 'Lighting', 0.4, 0.4, 1.6, '#c9b28a', { light: { color: '#ffd8a8', intensity: 3, distance: 5 } }),
   e('garden-light', 'Garden bollard light', 'lighting', 'Lighting', 0.15, 0.15, 0.7, '#333333', { light: { color: '#ffe2b0', intensity: 2, distance: 5 } }),
 ];
+
+const SUPERSEDED = new Set([
+  'sofa-3', 'sofa-l', 'armchair', 'coffee-table', 'tv-unit', 'bookshelf', 'joali',
+  'bed-double', 'bed-king', 'bed-single', 'wardrobe', 'dresser', 'desk-home',
+  'kitchen-counter', 'upper-cabinet', 'kitchen-island', 'fridge', 'stove', 'sink-cabinet',
+  'toilet', 'vanity', 'shower', 'bathtub', 'dining-table-6', 'dining-table-4', 'dining-chair', 'bar-stool',
+  'ergo-chair', 'stair-straight', 'stair-l', 'stair-spiral', 'ceiling-light', 'pendant-light', 'spot-light', 'floor-lamp',
+]);
+for (const c of CATALOG) if (SUPERSEDED.has(c.id)) c.hidden = true;
+
+const groupOf = (cat: FurnCategory): CatalogGroup => (cat === 'Stairs' ? 'build' : cat === 'Fittings & Lighting' ? 'lighting' : cat === 'Maldivian Joali & Outdoor Seating' ? 'outdoor' : 'home');
+
+for (const g of GENERATORS) {
+  CATALOG.push({
+    id: g.id,
+    name: g.name,
+    group: groupOf(g.category),
+    category: g.category,
+    furnCategory: g.category,
+    width: g.size[0],
+    depth: g.size[1],
+    height: g.size[2],
+    elevation: g.elevation,
+    color: g.parts[0]?.color ?? '#cccccc',
+    tags: g.tags,
+    generated: true,
+    wallMount: g.wallMount,
+    ceilingMount: g.ceilingMount,
+  });
+}
 
 export const CUSTOM_MODEL_ID = 'custom-model';
 

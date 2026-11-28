@@ -6,6 +6,9 @@ import { buildFurniture } from './builders/furniture';
 import { CUSTOM_MODEL_ID, catalogEntry } from '../core/catalog';
 import { disposeObject, solid } from './materials3d';
 import { fitInto, loadModelClone } from '../io/modelStore';
+import { generatorFor } from '../furniture/registry';
+import { generatedLight } from '../furniture/build';
+import type { LightSpec } from '../furniture/types';
 
 /**
  * Keeps 3D objects for unchanged entities between rebuilds. Keys are derived from the
@@ -39,6 +42,22 @@ export class SceneCache {
   }
 }
 
+function addLight(outer: THREE.Object3D, s: LightSpec, flipped?: boolean) {
+  const xs = s.xs?.length ? s.xs : [0];
+  const per = s.intensity / xs.length;
+  for (const x of xs) {
+    const light = s.spot ? new THREE.SpotLight(s.color, per * 4, s.distance, Math.PI / 4, 0.5, 1.6) : new THREE.PointLight(s.color, per * 3, s.distance, 1.6);
+    light.position.set(flipped ? -x : x, s.y, 0);
+    if (light instanceof THREE.SpotLight) {
+      light.target.position.set(flipped ? -x : x, s.y - 3, 0);
+      outer.add(light.target);
+    }
+    light.castShadow = false;
+    light.userData.isItemLight = true;
+    outer.add(light);
+  }
+}
+
 function itemObject(item: Item, onAsyncLoad: () => void): THREE.Object3D {
   const outer = new THREE.Group();
   outer.position.set(item.x, item.elevation, item.y);
@@ -56,7 +75,15 @@ function itemObject(item: Item, onAsyncLoad: () => void): THREE.Object3D {
       onAsyncLoad();
     });
   } else {
-    outer.add(buildFurniture(item));
+    const body = buildFurniture(item);
+    if (item.flipped) body.scale.x = -1;
+    outer.add(body);
+  }
+  const gen = generatorFor(item.catalogId);
+  if (gen) {
+    const spec = generatedLight(item, gen);
+    if (spec) addLight(outer, spec, item.flipped);
+    return outer;
   }
   const c = catalogEntry(item.catalogId);
   if (c.light) {
