@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, Group, Image as KImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Compass as CompassIcon, Maximize, Minus, Plus, RotateCcw, RotateCw, X } from 'lucide-react';
 import { useProject, mutate, getProject } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
 import { createItem, groupMembers, moveJoinedEndpoint, useActiveLevelId } from '../store/actions';
@@ -16,6 +16,7 @@ import { makeItem, makeOpening, makeRoom, makeWall, OPENING_DEFAULTS, rectWalls 
 import { catalogEntry, PLANTS_BY_ID } from '../core/catalog';
 import { registry } from '../core/registry';
 import { snapPoint, type SnapResult } from './snap';
+import { pointAtDistance, rulerAt, snapAlongWall, STOP_NAMES, type WallRuler } from './wallRuler';
 import {
   AutoDims,
   DimLine,
@@ -31,6 +32,7 @@ import {
   SymbolShapes,
   TerrainLayer,
   WallShape,
+  viewRot,
 } from './layers';
 import { itemSymbols } from './symbols';
 import { CeilingLayer } from './ceilingLayer';
@@ -117,10 +119,13 @@ export default function Editor2D() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
-  const [view, setView] = useState({ x: 400, y: 300, scale: 45 });
+  const [view, setView] = useState({ x: 400, y: 300, scale: 45, rot: loadViewRot() });
+  viewRot.deg = view.rot;
   const [draft, setDraft] = useState<Draft>({ pts: [] });
   const [hover, setHover] = useState<SnapResult | null>(null);
   const [lengthInput, setLengthInput] = useState<string | null>(null);
+  /** Typed distance along the hovered wall, to place a new wall's start point exactly. */
+  const [offsetInput, setOffsetInput] = useState<{ text: string; ruler: WallRuler; from: 'prev' | 'next' } | null>(null);
   const drag = useRef<Drag | null>(null);
   const keys = useRef({ shift: false, alt: false, space: false });
   const overlayImg = useImage(overlay?.dataUrl);
@@ -164,6 +169,27 @@ export default function Editor2D() {
     return { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
   }, [walls]);
 
+  const viewRotRef = useRef(view.rot);
+  viewRotRef.current = view.rot;
+  useEffect(() => {
+    try {
+      localStorage.setItem(VIEW_ROT_KEY, String(view.rot));
+    } catch {
+      /* storage unavailable */
+    }
+  }, [view.rot]);
+
+  /** Turns the 2D view to `deg` (clockwise), keeping the centre of the canvas in place. */
+  const setRotation = (deg: number) => {
+    const r = ((((Math.round(deg * 10) / 10) % 360) + 540) % 360) - 180;
+    setView((v) => {
+      const c = { x: size.w / 2, y: size.h / 2 };
+      const w = rotDeg({ x: (c.x - v.x) / v.scale, y: (c.y - v.y) / v.scale }, -v.rot);
+      const q = rotDeg({ x: w.x * v.scale, y: w.y * v.scale }, r);
+      return { ...v, rot: r === -180 ? 180 : r, x: c.x - q.x, y: c.y - q.y };
+    });
+  };
+
   // ----- fit view
   const fit = useCallback(() => {
     const p = getProject();
@@ -176,14 +202,15 @@ export default function Editor2D() {
     ];
     const ov = useUI.getState().overlay;
     if (ov?.visible) pts.push({ x: ov.x, y: ov.y }, { x: ov.x + ov.widthPx * ov.scale, y: ov.y + ov.heightPx * ov.scale });
-    const b = pts.length ? boundsOf(pts) : { minX: -6, minY: -5, maxX: 6, maxY: 5 };
+    const rot = viewRotRef.current;
+    const b = pts.length ? boundsOf(pts.map((q) => rotDeg(q, rot))) : { minX: -6, minY: -5, maxX: 6, maxY: 5 };
     const el = wrapRef.current;
     const w = el?.clientWidth ?? size.w;
     const h = el?.clientHeight ?? size.h;
     const bw = Math.max(4, b.maxX - b.minX);
     const bh = Math.max(4, b.maxY - b.minY);
     const s = Math.min((w - 120) / bw, (h - 120) / bh, 160);
-    setView({ scale: s, x: w / 2 - ((b.minX + b.maxX) / 2) * s, y: h / 2 - ((b.minY + b.maxY) / 2) * s });
+    setView({ rot, scale: s, x: w / 2 - ((b.minX + b.maxX) / 2) * s, y: h / 2 - ((b.minY + b.maxY) / 2) * s });
   }, [size.w, size.h]);
 
   useEffect(() => {
@@ -205,10 +232,15 @@ export default function Editor2D() {
   useEffect(() => {
     setDraft({ pts: [] });
     setLengthInput(null);
+    setOffsetInput(null);
   }, [tool, levelId]);
 
   // ----- helpers
-  const toWorld = (px: number, py: number): Vec2 => ({ x: (px - view.x) / view.scale, y: (py - view.y) / view.scale });
+  const toWorld = (px: number, py: number): Vec2 => rotDeg({ x: (px - view.x) / view.scale, y: (py - view.y) / view.scale }, -view.rot);
+  const toScreen = (p: Vec2): Vec2 => {
+    const q = rotDeg(p, view.rot);
+    return { x: q.x * view.scale + view.x, y: q.y * view.scale + view.y };
+  };
   const pointer = (): Vec2 | null => {
     const st = stageRef.current;
     const p = st?.getPointerPosition();
@@ -227,6 +259,17 @@ export default function Editor2D() {
       free: keys.current.alt,
       ...opts,
     });
+
+  /**
+   * Snapping for the wall tools: also snaps onto existing walls (so a new wall can start or end part-way along one),
+   * at round distances from the nearest wall end, junction or opening edge.
+   */
+  const wallToolSnap = (raw: Vec2, anchor?: Vec2 | null, extra?: Vec2[]): SnapResult => {
+    const s = doSnap(raw, { anchor, extra, toWalls: !(anchor && keys.current.shift) });
+    if (s.kind !== 'wall' || !s.wall || s.t === undefined) return s;
+    const t = settings.snapGrid && !keys.current.alt ? snapAlongWall(getProject(), s.wall, s.t, view.scale, units) : s.t;
+    return { ...s, t, p: wallPointAt(s.wall, t) };
+  };
 
   const gridSnap = (p: Vec2): Vec2 => (settings.snapGrid && !keys.current.alt ? { x: snap(p.x, settings.gridSize), y: snap(p.y, settings.gridSize) } : p);
 
@@ -310,7 +353,11 @@ export default function Editor2D() {
   };
   /** Snaps a pillar to wall corners / wall lines and turns it to follow the wall. */
   const columnPose = (raw: Vec2, exclude?: string): { p: Vec2; rotation?: number } => {
-    const s = doSnap(raw, { toWalls: true, extra: columns.filter((c) => c.id !== exclude).map((c) => ({ x: c.x, y: c.y })) });
+    let s = doSnap(raw, { toWalls: true, extra: columns.filter((c) => c.id !== exclude).map((c) => ({ x: c.x, y: c.y })) });
+    if (s.kind === 'wall' && s.wall && s.t !== undefined && settings.snapGrid && !keys.current.alt) {
+      const t = snapAlongWall(getProject(), s.wall, s.t, view.scale, units);
+      s = { ...s, t, p: wallPointAt(s.wall, t) };
+    }
     setHover(s);
     const w = s.wall ?? (s.kind === 'endpoint' ? walls.find((x) => dist(x.a, s.p) < 0.02 || dist(x.b, s.p) < 0.02) : undefined);
     if (!w) return { p: s.kind === 'none' ? gridSnap(raw) : s.p };
@@ -369,7 +416,7 @@ export default function Editor2D() {
           setDraft({ pts: [b] });
           return;
         }
-        const s = doSnap(raw, { anchor: last, extra: draft.pts });
+        const s = wallToolSnap(raw, last, draft.pts);
         if (!last) {
           setDraft({ pts: [s.p] });
           return;
@@ -558,7 +605,8 @@ export default function Editor2D() {
     const last = draft.pts[draft.pts.length - 1];
 
     if (!d) {
-      if (tool === 'wall' || tool === 'arc' || tool === 'room') setHover(doSnap(raw, { anchor: last, extra: draft.pts }));
+      if (tool === 'wall' || tool === 'arc') setHover(draft.arc ? doSnap(raw) : wallToolSnap(raw, last, draft.pts));
+      else if (tool === 'room') setHover(doSnap(raw, { anchor: last, extra: draft.pts }));
       else if (tool === 'mep') setHover(doSnap(raw, { anchor: last, extra: [...draft.pts, ...mepAnchors()] }));
       else if (tool === 'rect' || tool === 'measure') setHover(doSnap(raw, { toWalls: tool === 'measure' }));
       else if (tool === 'dimension') setHover(doSnap(raw, { anchor: draft.dimA, toWalls: true }));
@@ -882,7 +930,7 @@ export default function Editor2D() {
       const s = Math.min(800, Math.max(2, v.scale * factor));
       const wx = (p.x - v.x) / v.scale;
       const wy = (p.y - v.y) / v.scale;
-      return { scale: s, x: p.x - wx * s, y: p.y - wy * s };
+      return { ...v, scale: s, x: p.x - wx * s, y: p.y - wy * s };
     });
   };
 
@@ -898,6 +946,14 @@ export default function Editor2D() {
         e.preventDefault();
       }
       const t = useUI.getState().tool;
+      if ((t === 'wall' || t === 'arc') && !draft.pts.length && !draft.arc && hover?.kind === 'wall' && hover.wall && hover.t !== undefined && /^[0-9.]$/.test(e.key)) {
+        const ruler = rulerAt(getProject(), hover.wall, hover.t);
+        const key = e.key;
+        setOffsetInput({ text: key, ruler, from: ruler.d - ruler.prev.d <= ruler.next.d - ruler.d ? 'prev' : 'next' });
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if ((t === 'wall' || t === 'arc') && draft.pts.length && /^[0-9.]$/.test(e.key)) {
         const key = e.key;
         setLengthInput((v) => (v ?? '') + key);
@@ -963,6 +1019,26 @@ export default function Editor2D() {
     setLengthInput(null);
   };
 
+  /** Where a typed along-wall distance puts the start point, or null if it can't be read. */
+  const offsetTarget = (o: NonNullable<typeof offsetInput>): { p: Vec2; d: number; clamped: boolean } | null => {
+    const v = parseLength(o.text, units, 'large');
+    if (v === null || v < 0) return null;
+    const { ruler } = o;
+    const raw = o.from === 'prev' ? ruler.prev.d + v : ruler.next.d - v;
+    const d = Math.min(ruler.L, Math.max(0, raw));
+    return { p: pointAtDistance(ruler.wall, d), d, clamped: Math.abs(d - raw) > 1e-6 };
+  };
+  const applyOffsetInput = (o: NonNullable<typeof offsetInput>) => {
+    const r = offsetTarget(o);
+    if (!r) {
+      ui().notify(`Couldn't read "${o.text}". Try 5 (5'), 5.6 (5' 6"), 1.2m or 90cm`);
+      return;
+    }
+    if (r.clamped) ui().notify('That distance runs past the end of the wall, so the start point was put at the wall end');
+    setDraft({ pts: [r.p] });
+    setOffsetInput(null);
+  };
+
   // ----- drag & drop from the sidebar palettes
   const onPaletteDrop = (e: React.DragEvent) => {
     const raw = e.dataTransfer.getData('application/x-fps');
@@ -1018,7 +1094,23 @@ export default function Editor2D() {
   const cursorStyle =
     tool === 'pan' ? 'grab' : tool === 'select' ? 'default' : tool === 'erase-terrain' ? 'cell' : 'crosshair';
 
-  const lengthScreen = hp ? { x: hp.x * s + view.x + 16, y: hp.y * s + view.y + 16 } : { x: 20, y: 20 };
+  const lengthScreen = hp ? (() => {
+    const q = toScreen(hp);
+    return { x: Math.min(q.x + 16, size.w - 250), y: Math.min(q.y + 16, size.h - 90) };
+  })() : { x: 20, y: 20 };
+
+  // Live distances along the wall being snapped onto (wall and pillar tools).
+  const offsetPreview = offsetInput ? offsetTarget(offsetInput) : null;
+  const ruler: { r: WallRuler; p: Vec2; side: number } | null = (() => {
+    if (offsetInput) return offsetPreview ? { r: { ...offsetInput.ruler, d: offsetPreview.d }, p: offsetPreview.p, side: 1 } : null;
+    if (!hover || hover.kind !== 'wall' || !hover.wall || hover.t === undefined || !hp) return null;
+    if (tool !== 'wall' && tool !== 'arc' && tool !== 'column') return null;
+    const r = rulerAt(project, hover.wall, hover.t);
+    // labels go on the side away from where the new wall comes from
+    const n = perp(norm(sub(hover.wall.b, hover.wall.a)));
+    const side = last ? ((last.x - hp.x) * n.x + (last.y - hp.y) * n.y > 0 ? -1 : 1) : 1;
+    return { r, p: hp, side };
+  })();
 
   return (
     <div
@@ -1055,7 +1147,7 @@ export default function Editor2D() {
           <GridShape width={size.w} height={size.h} view={view} gridSize={settings.gridSize} dark={dark} />
         </Layer>
         <Layer>
-          <Group x={view.x} y={view.y} scaleX={s} scaleY={s}>
+          <Group x={view.x} y={view.y} scaleX={s} scaleY={s} rotation={view.rot}>
             {overlayImg && overlay?.visible && (
               <KImage image={overlayImg} x={overlay.x} y={overlay.y} width={overlay.widthPx * overlay.scale} height={overlay.heightPx * overlay.scale} opacity={overlay.opacity} listening={false} />
             )}
@@ -1135,7 +1227,7 @@ export default function Editor2D() {
           </Group>
         </Layer>
         <Layer>
-          <Group x={view.x} y={view.y} scaleX={s} scaleY={s}>
+          <Group x={view.x} y={view.y} scaleX={s} scaleY={s} rotation={view.rot}>
             {/* selected wall handles */}
             {selWall && canSelect && (
               <>
@@ -1320,6 +1412,7 @@ export default function Editor2D() {
                 </Group>
               </>
             )}
+            {ruler && <WallRulerMarks ruler={ruler} scale={s} units={units} />}
             {/* snap indicator + guides */}
             {hover && tool !== 'select' && hover.kind === 'endpoint' && <Rect x={hover.p.x - 6 / s} y={hover.p.y - 6 / s} width={12 / s} height={12 / s} stroke="#f43f5e" strokeWidth={2 / s} listening={false} />}
             {hover && tool !== 'select' && hover.kind === 'wall' && tool !== 'opening' && <Circle x={hover.p.x} y={hover.p.y} radius={6 / s} stroke="#f43f5e" strokeWidth={2 / s} listening={false} />}
@@ -1355,7 +1448,36 @@ export default function Editor2D() {
         </div>
       )}
 
-      <Compass northAngle={project.site.northAngle} />
+      {offsetInput && (() => {
+        const o = offsetInput;
+        const stop = o.from === 'prev' ? o.ruler.prev : o.ruler.next;
+        const room = o.ruler.next.d - o.ruler.prev.d;
+        return (
+          <div className="absolute z-20 rounded-lg border border-rose-500 bg-white p-2 shadow-xl dark:bg-slate-800" style={{ left: lengthScreen.x, top: lengthScreen.y }}>
+            <div className="mb-1 text-[11px] text-slate-500 dark:text-slate-400">
+              Start the wall this far from the {STOP_NAMES[stop.kind]} ({formatLength(room, units)} free) · Tab = other side
+            </div>
+            <input
+              autoFocus
+              className="w-44 rounded border border-slate-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-rose-500 dark:border-slate-600"
+              value={o.text}
+              onChange={(e) => setOffsetInput({ ...o, text: e.target.value })}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') applyOffsetInput(o);
+                if (e.key === 'Escape') setOffsetInput(null);
+                if (e.key === 'Tab') {
+                  e.preventDefault();
+                  setOffsetInput({ ...o, from: o.from === 'prev' ? 'next' : 'prev' });
+                }
+              }}
+              onBlur={() => setOffsetInput(null)}
+            />
+          </div>
+        );
+      })()}
+
+      <Compass northAngle={project.site.northAngle} viewRotation={view.rot} onRotate={setRotation} />
       <ScaleBar scale={s} units={units} />
       <div className="absolute bottom-3 right-3 flex flex-col gap-1">
         <ZoomBtn title="Zoom in" onClick={() => zoomAt({ x: size.w / 2, y: size.h / 2 }, 1.25)}>
@@ -1368,7 +1490,7 @@ export default function Editor2D() {
           <Maximize size={16} />
         </ZoomBtn>
       </div>
-      <ToolHint drawing={draft.pts.length > 0 || !!draft.arc || !!draft.dimA} />
+      <ToolHint drawing={draft.pts.length > 0 || !!draft.arc || !!draft.dimA} onWall={!!ruler && !draft.pts.length && (tool === 'wall' || tool === 'arc')} />
     </div>
   );
 }
@@ -1381,17 +1503,148 @@ function ZoomBtn({ children, onClick, title }: { children: React.ReactNode; onCl
   );
 }
 
-function Compass({ northAngle }: { northAngle: number }) {
+const VIEW_ROT_KEY = 'fps.view2dRotation.v1';
+function loadViewRot(): number {
+  try {
+    const v = parseFloat(localStorage.getItem(VIEW_ROT_KEY) ?? '0');
+    return Number.isFinite(v) ? v : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Rotates a point about the origin, clockwise on screen (y points down), by `deg` degrees. */
+function rotDeg(p: Vec2, deg: number): Vec2 {
+  if (!deg) return p;
+  const a = (deg * Math.PI) / 180;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
+}
+
+const RULER = '#e11d48';
+
+/** Distance labels along the wall being snapped onto: snap point to the nearest end, junction or opening edge each way. */
+function WallRulerMarks({ ruler, scale, units }: { ruler: { r: WallRuler; p: Vec2; side: number }; scale: number; units: 'hybrid' | 'metric' | 'imperial' }) {
+  const { r, p, side } = ruler;
+  const w = r.wall;
+  const curved = Math.abs(w.bulge) > 1e-6;
+  const off = side * -(w.thickness / 2 + 20 / scale);
+  const t = norm(sub(w.b, w.a));
+  const n = perp(t);
+  const tick = (w.thickness / 2 + 8 / scale) ;
+  const segs = [
+    { from: r.prev, a: pointAtDistance(w, r.prev.d), b: p, len: r.d - r.prev.d },
+    { from: r.next, a: p, b: pointAtDistance(w, r.next.d), len: r.next.d - r.d },
+  ];
   return (
-    <div className="pointer-events-none absolute right-3 top-3 grid h-14 w-14 place-items-center rounded-full border border-slate-200 bg-white/85 shadow-sm dark:border-slate-700 dark:bg-slate-800/85" title="North">
-      <svg viewBox="-20 -20 40 40" width="44" height="44" style={{ transform: `rotate(${-northAngle}deg)` }}>
-        <polygon points="0,-16 5,0 0,-3 -5,0" fill="#dc2626" />
-        <polygon points="0,16 5,0 0,3 -5,0" fill="#94a3b8" />
-        <text x="0" y="-6" fontSize="0" />
-      </svg>
-      <span className="absolute top-0.5 text-[9px] font-bold text-red-600" style={{ transform: `rotate(${-northAngle}deg) translateY(0px)` }}>
-        N
-      </span>
+    <Group listening={false}>
+      <Line points={[p.x - n.x * tick, p.y - n.y * tick, p.x + n.x * tick, p.y + n.y * tick]} stroke={RULER} strokeWidth={2 / scale} />
+      {segs.map((sg, i) =>
+        sg.len > 0.005 ? (
+          <DimLine key={i} a={sg.a} b={sg.b} offset={off} scale={scale} units={units} color={RULER} label={`${curved ? '⌒ ' : ''}${formatLength(sg.len, units)}`} />
+        ) : null,
+      )}
+    </Group>
+  );
+}
+
+function Compass({ northAngle, viewRotation, onRotate }: { northAngle: number; viewRotation: number; onRotate: (deg: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const screenNorth = viewRotation - northAngle;
+  const setNorth = (deg: number, record = true) => {
+    const v = ((((Math.round(deg) % 360) + 540) % 360) - 180) || 0;
+    mutate(
+      (p) => {
+        p.site.northAngle = v === -180 ? 180 : v;
+      },
+      { record },
+    );
+  };
+  const fmt = (d: number) => `${d > 0 ? '+' : ''}${Math.round(d)}°`;
+  return (
+    <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="grid h-14 w-14 place-items-center rounded-full border border-slate-200 bg-white/85 shadow-sm hover:border-cyan-500 dark:border-slate-700 dark:bg-slate-800/85"
+        title="North and view rotation (click to edit)"
+      >
+        <div className="relative grid h-11 w-11 place-items-center" style={{ transform: `rotate(${screenNorth}deg)` }}>
+          <svg viewBox="-20 -20 40 40" width="44" height="44">
+            <polygon points="0,-13 5,2 0,-1 -5,2" fill="#dc2626" />
+            <polygon points="0,15 5,2 0,5 -5,2" fill="#94a3b8" />
+          </svg>
+          <span className="absolute -top-0.5 text-[9px] font-bold leading-none text-red-600">N</span>
+        </div>
+      </button>
+      {open && (
+        <div className="w-64 rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-700 shadow-xl dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="flex items-center gap-1 font-semibold">
+              <CompassIcon size={14} /> North and view
+            </span>
+            <button onClick={() => setOpen(false)} className="rounded p-0.5 hover:bg-slate-100 dark:hover:bg-slate-700" title="Close">
+              <X size={14} />
+            </button>
+          </div>
+
+          <div className="mb-1 flex items-center justify-between">
+            <span>Rotate view</span>
+            <span className="font-mono">{fmt(viewRotation)}</span>
+          </div>
+          <div className="mb-1 flex gap-1">
+            {[
+              { d: -90, icon: <RotateCcw size={13} />, t: '90°' },
+              { d: -15, icon: <RotateCcw size={13} />, t: '15°' },
+              { d: 15, icon: <RotateCw size={13} />, t: '15°' },
+              { d: 90, icon: <RotateCw size={13} />, t: '90°' },
+            ].map((b) => (
+              <button key={b.d} onClick={() => onRotate(viewRotation + b.d)} className="flex flex-1 items-center justify-center gap-0.5 rounded-md border border-slate-200 py-1 hover:border-cyan-500 dark:border-slate-600">
+                {b.icon}
+                {b.t}
+              </button>
+            ))}
+          </div>
+          <input type="range" min={-180} max={180} step={1} value={viewRotation} onChange={(e) => onRotate(parseFloat(e.target.value))} className="w-full accent-cyan-600" />
+          <div className="mb-3 flex gap-1">
+            <button onClick={() => onRotate(0)} className="flex-1 rounded-md border border-slate-200 py-1 hover:border-cyan-500 dark:border-slate-600">
+              Reset view
+            </button>
+            <button onClick={() => onRotate(northAngle)} className="flex-1 rounded-md border border-slate-200 py-1 hover:border-cyan-500 dark:border-slate-600">
+              North up
+            </button>
+          </div>
+
+          <div className="mb-1 flex items-center justify-between">
+            <span>North direction</span>
+            <input
+              type="number"
+              value={Math.round(northAngle)}
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                if (Number.isFinite(v)) setNorth(v);
+              }}
+              className="w-16 rounded border border-slate-300 bg-transparent px-1 py-0.5 text-right font-mono outline-none focus:border-cyan-500 dark:border-slate-600"
+            />
+          </div>
+          <input
+            type="range"
+            min={-180}
+            max={180}
+            step={1}
+            value={northAngle}
+            onPointerDown={() => useProject.getState().checkpoint()}
+            onChange={(e) => setNorth(parseFloat(e.target.value), false)}
+            className="w-full accent-red-600"
+          />
+          <button onClick={() => setNorth(viewRotation)} className="mb-2 w-full rounded-md border border-slate-200 py-1 hover:border-red-500 dark:border-slate-600">
+            Make the top of the screen North
+          </button>
+          <p className="leading-snug text-slate-500 dark:text-slate-400">
+            Rotating the view only turns the drawing on screen. North is saved with the plan and sets the sun direction in 3D and how the plan sits on the map.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -1427,9 +1680,9 @@ const HINTS: Record<string, string> = {
   'erase-terrain': 'Drag over painted ground to erase it',
 };
 
-function ToolHint({ drawing }: { drawing: boolean }) {
+function ToolHint({ drawing, onWall }: { drawing: boolean; onWall?: boolean }) {
   const tool = useUI((s) => s.tool);
-  const hint = HINTS[tool];
+  const hint = onWall ? 'Click to start the wall here · or type a distance from the nearer marked point + Enter (Tab = other side)' : HINTS[tool];
   if (!hint) return null;
   return (
     <div className="pointer-events-none absolute left-1/2 top-3 max-w-[80%] -translate-x-1/2 truncate rounded-full bg-slate-900/80 px-3 py-1 text-xs text-white shadow">
