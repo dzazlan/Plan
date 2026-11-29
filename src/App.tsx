@@ -16,7 +16,7 @@ import { registry } from './core/registry';
 const View3D = lazy(() => import('./view3d/View3D'));
 const MapView = lazy(() => import('./map/MapView'));
 
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', w: 'wall', c: 'arc', r: 'rect', f: 'room', d: 'dimension', t: 'label', m: 'measure', h: 'pan' };
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', w: 'wall', c: 'arc', r: 'rect', f: 'room', d: 'dimension', t: 'label', m: 'measure', h: 'pan', p: 'column' };
 
 function useGlobalKeys() {
   useEffect(() => {
@@ -85,7 +85,7 @@ function useGlobalKeys() {
       if (k === '4') return ui.set({ view: 'map' });
       const tool = TOOL_KEYS[k];
       if (tool) {
-        if (['wall', 'arc', 'rect', 'room', 'dimension', 'label', 'measure'].includes(tool) && ui.view === '3d') ui.set({ view: 'split' });
+        if (['wall', 'arc', 'rect', 'room', 'dimension', 'label', 'measure', 'column'].includes(tool) && ui.view === '3d') ui.set({ view: 'split' });
         ui.setTool(ui.tool === tool && tool !== 'select' ? 'select' : tool);
       }
     };

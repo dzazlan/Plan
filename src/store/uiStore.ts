@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Phase } from '../structure/elements';
 import type { Currency, MepKind, OpeningKind, PlantSpecies, Selection, TerrainKind, UnitSystem, Vec2 } from '../core/types';
 
 export type Tool =
@@ -16,10 +17,11 @@ export type Tool =
   | 'plant'
   | 'terrain'
   | 'erase-terrain'
-  | 'mep';
+  | 'mep'
+  | 'column';
 
 export type ViewMode = '2d' | '3d' | 'split' | 'map';
-export type SidebarTab = 'build' | 'furnish' | 'services' | 'garden' | 'map' | 'scan' | 'estimate';
+export type SidebarTab = 'build' | 'structure' | 'furnish' | 'services' | 'garden' | 'map' | 'scan' | 'estimate';
 export type CameraMode = 'orbit' | 'walk';
 
 export interface TraceOverlay {
@@ -62,6 +64,11 @@ interface UIState {
   measure3d: boolean;
   recording: boolean;
   toast: string | null;
+  /** Construction phase shown in 2D and 3D. */
+  phase: Phase;
+  /** See-through ground in 3D (always on in the foundation and pillar phases). */
+  xrayGround: boolean;
+  showRoofs: boolean;
   set: (p: Partial<UIState>) => void;
   setTool: (t: Tool) => void;
   select: (s: Selection | null) => void;
@@ -96,6 +103,9 @@ export const useUI = create<UIState>((set, get) => ({
   measure3d: false,
   recording: false,
   toast: null,
+  phase: 'all',
+  xrayGround: false,
+  showRoofs: true,
   set: (p) => set(p),
   setTool: (tool) => set({ tool, selection: tool === 'select' ? get().selection : null, multi: [] }),
   select: (selection) => set({ selection, multi: [] }),

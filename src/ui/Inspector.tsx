@@ -1,8 +1,11 @@
 import { Copy, FlipHorizontal, Trash2, X } from 'lucide-react';
 import { useProject, mutate } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
-import { deleteSelection, duplicateSelection, moveJoinedEndpoint } from '../store/actions';
-import type { MepKind, FloorMaterialId, OpeningKind, PlantSpecies, Project, TerrainKind, WallMaterialId } from '../core/types';
+import { deleteSelection, duplicateSelection, moveJoinedEndpoint, retraceRoof } from '../store/actions';
+import { analyzeStructure } from '../structure/analysis';
+import { roofBase, roofModel, roofStats } from '../structure/roof';
+import { ROOF_COVERINGS, ROOF_TYPES } from '../structure/spec';
+import type { Roof, RoofCovering, RoofType, MepKind, FloorMaterialId, OpeningKind, PlantSpecies, Project, TerrainKind, WallMaterialId } from '../core/types';
 import { FLOOR_MATERIALS, TERRAIN_KINDS, WALL_MATERIALS, COLOR_SWATCHES } from '../core/materials';
 import { OPENING_DEFAULTS } from '../core/factory';
 import { PLANTS, PLANTS_BY_ID, catalogEntry } from '../core/catalog';
@@ -254,6 +257,130 @@ export default function Inspector() {
         </p>
       </>
     );
+  } else if (sel.kind === 'column') {
+    const c = project.columns.find((x) => x.id === sel.id);
+    if (!c) return null;
+    const upd = (fn: (x: NonNullable<typeof c>) => void) =>
+      edit((p) => {
+        const x = p.columns.find((y) => y.id === c.id);
+        if (x) {
+          fn(x);
+          x.auto = false;
+        }
+      });
+    const lowest = [...project.levels].sort((a, b) => a.elevation - b.elevation)[0];
+    const r = analyzeStructure(project).columns.get(c.id);
+    title = 'Pillar (RC column)';
+    body = (
+      <>
+        <div className="grid grid-cols-2 gap-2">
+          <LengthInput label="Width" hint="small" value={c.width} onChange={(v) => upd((x) => (x.width = Math.max(0.1, v)))} />
+          <LengthInput label="Depth" hint="small" value={c.depth} onChange={(v) => upd((x) => (x.depth = Math.max(0.1, v)))} />
+          <NumberInput label="Rotation" suffix="°" value={Math.round((c.rotation * 180) / Math.PI)} onChange={(v) => upd((x) => (x.rotation = (v * Math.PI) / 180))} />
+          {c.levelId === lowest?.id && (
+            <LengthInput label="Pad footing" value={c.footing ?? project.structure.footingSize} onChange={(v) => upd((x) => (x.footing = Math.max(0.4, v)))} />
+          )}
+        </div>
+        {r && (
+          <div className={`rounded-lg p-2 text-[11px] leading-snug ${r.utilisation > 1 ? 'bg-red-50 text-red-800 dark:bg-red-950/50 dark:text-red-200' : 'bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>
+            Carries about <b>{Math.round(r.service)} kN</b> working load ({formatArea(r.tributary, units)} of floor), {Math.round(r.ultimate)} kN factored. Capacity {Math.round(r.capacity)} kN ({Math.round(r.utilisation * 100)}% used).
+            <br />
+            Suggested: {formatLength(r.suggested[0], units)} × {formatLength(r.suggested[1], units)}
+            {r.footing ? ` on a ${formatLength(r.footing, units)} square footing` : ''}.
+          </div>
+        )}
+        <p className="text-[11px] text-slate-500">Q / E rotate by 15°. Drag in 2D to move; it snaps to wall corners and wall lines.</p>
+      </>
+    );
+  } else if (sel.kind === 'roof') {
+    const rf = project.roofs.find((x) => x.id === sel.id);
+    if (!rf) return null;
+    const upd = (fn: (x: NonNullable<typeof rf>) => void) =>
+      edit((p) => {
+        const x = p.roofs.find((y) => y.id === rf.id);
+        if (x) fn(x);
+      });
+    const m = roofModel(roofBase(project, rf), rf);
+    const st = roofStats(m);
+    title = ROOF_TYPES[rf.type].name;
+    body = (
+      <>
+        <Select<RoofType>
+          label="Roof type"
+          value={rf.type}
+          options={(Object.keys(ROOF_TYPES) as RoofType[]).map((k) => ({ value: k, label: ROOF_TYPES[k].name }))}
+          onChange={(k) =>
+            upd((x) => {
+              x.type = k;
+              if (k === 'flat') {
+                x.covering = 'concrete';
+                x.color = ROOF_COVERINGS.concrete.color;
+                x.thickness = project.structure.slabThickness;
+                x.overhang = Math.min(x.overhang, 0.3);
+              } else {
+                if (!x.pitch) x.pitch = ROOF_TYPES[k].pitch;
+                if (x.covering === 'concrete') {
+                  x.covering = 'sheet';
+                  x.color = ROOF_COVERINGS.sheet.color;
+                  x.thickness = 0.1;
+                }
+              }
+            })
+          }
+        />
+        <div className="grid grid-cols-2 gap-2">
+          {rf.type !== 'flat' && <NumberInput label="Pitch" suffix="°" min={2} max={60} value={rf.pitch} onChange={(v) => upd((x) => (x.pitch = Math.min(60, Math.max(2, v))))} />}
+          <LengthInput label="Overhang" value={rf.overhang} onChange={(v) => upd((x) => (x.overhang = Math.max(0, Math.min(3, v))))} />
+          <LengthInput label="Thickness" hint="small" value={rf.thickness} onChange={(v) => upd((x) => (x.thickness = Math.max(0.02, v)))} />
+          <LengthInput label="Raise above walls" hint="small" min={-2} value={rf.raise} onChange={(v) => upd((x) => (x.raise = v))} />
+          {rf.type === 'flat' && <LengthInput label="Parapet" value={rf.parapet} onChange={(v) => upd((x) => (x.parapet = Math.max(0, v)))} />}
+        </div>
+        {(rf.type === 'gable' || rf.type === 'hip') && rf.type === 'gable' && (
+          <Select<Roof['ridge']>
+            label="Gable ends"
+            value={rf.ridge}
+            options={[
+              { value: 'auto', label: 'Auto (short end of each wing)' },
+              { value: 'x', label: 'Ridge left–right' },
+              { value: 'y', label: 'Ridge top–bottom' },
+            ]}
+            onChange={(v) => upd((x) => (x.ridge = v))}
+          />
+        )}
+        {rf.type === 'shed' && (
+          <Select<Roof['slope']>
+            label="Slopes down towards"
+            value={rf.slope}
+            options={[
+              { value: 'down', label: 'Bottom of plan' },
+              { value: 'up', label: 'Top of plan' },
+              { value: 'left', label: 'Left' },
+              { value: 'right', label: 'Right' },
+            ]}
+            onChange={(v) => upd((x) => (x.slope = v))}
+          />
+        )}
+        <Select<RoofCovering>
+          label="Covering"
+          value={rf.covering}
+          options={(Object.keys(ROOF_COVERINGS) as RoofCovering[]).map((k) => ({ value: k, label: ROOF_COVERINGS[k].name }))}
+          onChange={(k) =>
+            upd((x) => {
+              x.covering = k;
+              x.color = ROOF_COVERINGS[k].color;
+            })
+          }
+        />
+        <ColorInput label="Colour" value={rf.color} onChange={(v) => upd((x) => (x.color = v))} />
+        <div className="rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          Plan area {formatArea(st.planArea, units)} · roof surface {formatArea(st.slopeArea, units)}
+          {rf.type !== 'flat' && <> · ridge {formatLength(st.rise, units)} above the wall tops</>}
+        </div>
+        <button onClick={() => retraceRoof(rf.id)} className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
+          Re-trace outline from walls
+        </button>
+      </>
+    );
   } else if (sel.kind === 'terrain') {
     const t = project.terrain.find((x) => x.id === sel.id);
     if (!t) return null;
@@ -276,7 +403,7 @@ export default function Inspector() {
     <div className="pointer-events-auto absolute right-3 top-3 z-30 flex max-h-[calc(100%-24px)] w-72 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-xl backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
       <div className="flex items-center gap-1 border-b border-slate-200 px-3 py-2 dark:border-slate-800">
         <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800 dark:text-white">{title}</h3>
-        {['item', 'plant', 'wall', 'room', 'label'].includes(sel.kind) && (
+        {['item', 'plant', 'wall', 'room', 'label', 'column'].includes(sel.kind) && (
           <button onClick={duplicateSelection} className="rounded p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="Duplicate (Ctrl+D)">
             <Copy size={15} />
           </button>

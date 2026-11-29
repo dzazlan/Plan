@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Calculator, Cable, ChevronsLeft, ChevronsRight, Hammer, Map as MapIcon, ScanLine, Sofa, TreePalm } from 'lucide-react';
+import { Calculator, Cable, Landmark, ChevronsLeft, ChevronsRight, Hammer, Map as MapIcon, ScanLine, Sofa, TreePalm } from 'lucide-react';
 import { useUI, type SidebarTab } from '../store/uiStore';
 import BuildPanel from './panels/BuildPanel';
 import FurnishPanel from './panels/FurnishPanel';
@@ -7,11 +7,13 @@ import GardenPanel from './panels/GardenPanel';
 import MapPanel from './panels/MapPanel';
 import EstimatePanel from './panels/EstimatePanel';
 import ServicesPanel from './panels/ServicesPanel';
+import StructurePanel from './panels/StructurePanel';
 
 const ScanPanel = lazy(() => import('./panels/ScanPanel'));
 
 const TABS: { id: SidebarTab; label: string; icon: React.ReactNode }[] = [
   { id: 'build', label: 'Build', icon: <Hammer size={18} /> },
+  { id: 'structure', label: 'Structure', icon: <Landmark size={18} /> },
   { id: 'furnish', label: 'Furnish', icon: <Sofa size={18} /> },
   { id: 'services', label: 'MEP', icon: <Cable size={18} /> },
   { id: 'garden', label: 'Garden', icon: <TreePalm size={18} /> },
@@ -48,6 +50,7 @@ export default function Sidebar() {
         <div className="w-80 overflow-y-auto overscroll-contain">
           <Suspense fallback={<div className="p-4 text-sm text-slate-500">Loading…</div>}>
             {tab === 'build' && <BuildPanel />}
+            {tab === 'structure' && <StructurePanel />}
             {tab === 'furnish' && <FurnishPanel />}
             {tab === 'services' && <ServicesPanel />}
             {tab === 'garden' && <GardenPanel />}

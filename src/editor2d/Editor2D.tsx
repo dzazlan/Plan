@@ -33,6 +33,10 @@ import {
   WallShape,
 } from './layers';
 import { itemSymbols } from './symbols';
+import { ColumnShape, FoundationLayer, RoofShape, WarningMarkers, phaseGhostsWalls } from './structureLayer';
+import { makeColumn } from '../structure/spec';
+import { analyzeStructure } from '../structure/analysis';
+import type { Column, Roof } from '../core/types';
 
 type KEvt = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
 
@@ -50,6 +54,9 @@ type Drag =
   | { type: 'plant-move'; id: string; grab: Vec2; moved: boolean }
   | { type: 'label-move'; id: string; grab: Vec2; moved: boolean }
   | { type: 'dim-offset'; id: string; moved: boolean }
+  | { type: 'column-move'; id: string; grab: Vec2; moved: boolean }
+  | { type: 'roof-move'; id: string; start: Vec2; pts: Vec2[]; moved: boolean }
+  | { type: 'roof-vertex'; id: string; index: number; moved: boolean }
   | { type: 'rect'; start: Vec2 }
   | { type: 'measure' }
   | { type: 'terrain'; stroke: TerrainStroke }
@@ -66,6 +73,16 @@ interface Draft {
 }
 
 const flat = (pts: Vec2[]) => pts.flatMap((p) => [p.x, p.y]);
+const rectCornersLocal = (c: Vec2, w: number, d: number, rot: number): Vec2[] => {
+  const cs = Math.cos(rot);
+  const sn = Math.sin(rot);
+  return [
+    [-w / 2, -d / 2],
+    [w / 2, -d / 2],
+    [w / 2, d / 2],
+    [-w / 2, d / 2],
+  ].map(([x, y]) => ({ x: c.x + x * cs - y * sn, y: c.y + x * sn + y * cs }));
+};
 
 function useImage(src?: string) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
@@ -89,6 +106,8 @@ export default function Editor2D() {
   const multi = useUI((s) => s.multi);
   const mepKind = useUI((s) => s.mepKind);
   const overlay = useUI((s) => s.overlay);
+  const phase = useUI((s) => s.phase);
+  const structureTab = useUI((s) => s.sidebarTab === 'structure' && s.sidebarOpen);
   const levelId = useActiveLevelId();
   const ui = useUI.getState;
   const dark = settings.theme === 'dark';
@@ -134,6 +153,9 @@ export default function Editor2D() {
   const items = useMemo(() => project.items.filter((w) => w.levelId === levelId), [project.items, levelId]);
   const dims = useMemo(() => project.dimensions.filter((w) => w.levelId === levelId), [project.dimensions, levelId]);
   const labels = useMemo(() => project.labels.filter((w) => w.levelId === levelId), [project.labels, levelId]);
+  const columns = useMemo(() => project.columns.filter((w) => w.levelId === levelId), [project.columns, levelId]);
+  const roofs = useMemo(() => project.roofs.filter((w) => w.levelId === levelId), [project.roofs, levelId]);
+  const analysis = useMemo(() => (structureTab ? analyzeStructure(project) : null), [structureTab, project]);
 
   const planCenter = useMemo(() => {
     const b = boundsOf(walls.flatMap((w) => [w.a, w.b]));
@@ -274,6 +296,28 @@ export default function Editor2D() {
     if (!canSelect || !begin(e)) return;
     ui().select({ kind: 'mep', id: r.id });
   };
+  const onColumnDown = (c: Column) => (e: KEvt) => {
+    if (!canSelect || !begin(e)) return;
+    ui().select({ kind: 'column', id: c.id });
+    drag.current = { type: 'column-move', id: c.id, grab: sub(pointer()!, c), moved: false };
+  };
+  const onRoofDown = (r: Roof) => (e: KEvt) => {
+    if (!canSelect || !begin(e)) return;
+    ui().select({ kind: 'roof', id: r.id });
+    drag.current = { type: 'roof-move', id: r.id, start: pointer()!, pts: r.points.map((q) => ({ ...q })), moved: false };
+  };
+  /** Snaps a pillar to wall corners / wall lines and turns it to follow the wall. */
+  const columnPose = (raw: Vec2, exclude?: string): { p: Vec2; rotation?: number } => {
+    const s = doSnap(raw, { toWalls: true, extra: columns.filter((c) => c.id !== exclude).map((c) => ({ x: c.x, y: c.y })) });
+    setHover(s);
+    const w = s.wall ?? (s.kind === 'endpoint' ? walls.find((x) => dist(x.a, s.p) < 0.02 || dist(x.b, s.p) < 0.02) : undefined);
+    if (!w) return { p: s.kind === 'none' ? gridSnap(raw) : s.p };
+    const d = sub(w.b, w.a);
+    let r = Math.atan2(d.y, d.x) % (Math.PI / 2);
+    if (r > Math.PI / 4) r -= Math.PI / 2;
+    if (r <= -Math.PI / 4) r += Math.PI / 2;
+    return { p: s.p, rotation: r };
+  };
   const onDimDown = (d: Dimension) => (e: KEvt) => {
     if (!canSelect || !begin(e)) return;
     ui().select({ kind: 'dimension', id: d.id });
@@ -413,6 +457,16 @@ export default function Editor2D() {
         setDraft({ pts: [] });
         return;
       }
+      case 'column': {
+        const pose = columnPose(raw);
+        const sp = getProject().structure;
+        const c = makeColumn(levelId, pose.p.x, pose.p.y, { width: sp.columnWidth, depth: sp.columnDepth, rotation: pose.rotation ?? 0 });
+        mutate((p) => {
+          p.columns.push(c);
+        });
+        ui().set({ selection: { kind: 'column', id: c.id } });
+        return;
+      }
       case 'label': {
         const l: Label = { id: uid('label'), levelId, x: raw.x, y: raw.y, text: 'Label', size: 0.35, color: dark ? '#f8fafc' : '#0f172a' };
         mutate((p) => {
@@ -506,6 +560,7 @@ export default function Editor2D() {
       else if (tool === 'mep') setHover(doSnap(raw, { anchor: last, extra: [...draft.pts, ...mepAnchors()] }));
       else if (tool === 'rect' || tool === 'measure') setHover(doSnap(raw, { toWalls: tool === 'measure' }));
       else if (tool === 'dimension') setHover(doSnap(raw, { anchor: draft.dimA, toWalls: true }));
+      else if (tool === 'column') columnPose(raw);
       else if (tool === 'opening') {
         const hit = nearestWall(raw);
         setHover(hit ? { p: raw, kind: 'wall', guides: [], wall: hit.wall, t: hit.t } : { p: raw, kind: 'none', guides: [] });
@@ -660,6 +715,38 @@ export default function Editor2D() {
             o.x = g.x;
             o.y = g.y;
           }
+        });
+        return;
+      }
+      case 'column-move': {
+        startMutation(d);
+        const pose = keys.current.alt ? { p: sub(raw, d.grab) } : columnPose(sub(raw, d.grab), d.id);
+        live((p) => {
+          const c = p.columns.find((x) => x.id === d.id);
+          if (!c) return;
+          c.x = pose.p.x;
+          c.y = pose.p.y;
+          if (pose.rotation !== undefined) c.rotation = pose.rotation;
+          c.auto = false;
+        });
+        return;
+      }
+      case 'roof-move': {
+        startMutation(d);
+        const delta = gridSnapDelta(sub(raw, d.start));
+        live((p) => {
+          const r = p.roofs.find((x) => x.id === d.id);
+          if (r) r.points = d.pts.map((q) => add(q, delta));
+        });
+        return;
+      }
+      case 'roof-vertex': {
+        startMutation(d);
+        const sn = doSnap(raw, { toWalls: false });
+        setHover(sn);
+        live((p) => {
+          const r = p.roofs.find((x) => x.id === d.id);
+          if (r) r.points[d.index] = { ...sn.p };
         });
         return;
       }
@@ -981,11 +1068,17 @@ export default function Editor2D() {
             {ghostWalls.map((w) => (
               <WallShape key={w.id} wall={w} project={project} scale={s} selected={false} ghost />
             ))}
-            {walls.map((w) => (
-              <WallShape key={w.id} wall={w} project={project} scale={s} selected={selWall?.id === w.id} onDown={onWallDown(w)} />
+            {isGroundLevel && phase === 'foundation' && <FoundationLayer project={project} scale={s} units={units} />}
+            <Group opacity={phaseGhostsWalls(phase) ? 0.3 : 1}>
+              {walls.map((w) => (
+                <WallShape key={w.id} wall={w} project={project} scale={s} selected={selWall?.id === w.id} onDown={onWallDown(w)} />
+              ))}
+            </Group>
+            {columns.map((c) => (
+              <ColumnShape key={c.id} c={c} scale={s} selected={selection?.kind === 'column' && selection.id === c.id} onDown={onColumnDown(c)} finished={phase === 'all'} />
             ))}
             {selOpening && selOpeningWall && <OpeningHighlight wall={selOpeningWall} o={selOpening} scale={s} />}
-            {items
+            {phase === 'all' && items
               .slice()
               .sort((a, b) => a.elevation - b.elevation)
               .map((it) => (
@@ -999,7 +1092,10 @@ export default function Editor2D() {
                   clearance={settings.showClearance}
                 />
               ))}
-            <MepLayer
+            {(phase === 'roof' || phase === 'all') &&
+              roofs.map((r) => <RoofShape key={r.id} project={project} roof={r} scale={s} units={units} selected={selection?.kind === 'roof' && selection.id === r.id} onDown={onRoofDown(r)} emphasis={phase === 'roof' || structureTab} />)}
+            {analysis && <WarningMarkers warnings={analysis.warnings} levelId={levelId} scale={s} />}
+            {phase === 'all' && <MepLayer
               runs={project.mep.filter((r) => r.levelId === levelId)}
               items={items}
               scale={s}
@@ -1008,7 +1104,7 @@ export default function Editor2D() {
               showPlumbing={settings.showPlumbing || tool === 'mep'}
               interactive={tool === 'select'}
               onDown={onMepDown}
-            />
+            />}
             <Group opacity={isGroundLevel ? 1 : 0.35} listening={isGroundLevel}>
               {project.plants.map((pl) => (
                 <PlantShape key={pl.id} plant={pl} scale={s} selected={selection?.kind === 'plant' && selection.id === pl.id} onDown={onPlantDown(pl)} />
@@ -1106,6 +1202,31 @@ export default function Editor2D() {
                   }}
                 />
               ))}
+            {selection?.kind === 'roof' &&
+              canSelect &&
+              roofs
+                .find((r) => r.id === selection.id)
+                ?.points.map((p, i) => (
+                  <Rect
+                    key={`rv${i}`}
+                    x={p.x - 5 / s}
+                    y={p.y - 5 / s}
+                    width={10 / s}
+                    height={10 / s}
+                    fill="#fff"
+                    stroke="#b45309"
+                    strokeWidth={2 / s}
+                    onMouseDown={(e) => {
+                      if (!begin(e)) return;
+                      drag.current = { type: 'roof-vertex', id: selection.id, index: i, moved: false };
+                    }}
+                  />
+                ))}
+            {tool === 'column' && hp && (() => {
+              const sp = project.structure;
+              const pose = hover?.wall ? Math.atan2(hover.wall.b.y - hover.wall.a.y, hover.wall.b.x - hover.wall.a.x) : 0;
+              return <Line points={flat(rectCornersLocal(hp, sp.columnWidth, sp.columnDepth, pose))} closed fill="rgba(87,83,78,0.5)" stroke={SEL} strokeWidth={1.5 / s} listening={false} />;
+            })()}
             {selItem && canSelect && (
               <ItemHandles
                 item={selItem}
@@ -1293,6 +1414,7 @@ const HINTS: Record<string, string> = {
   room: 'Click the room corners · click the first point or press Enter to close',
   mep: 'Click along the route · snaps to fixtures and points · double-click or Enter to finish · Backspace removes the last point',
   opening: 'Click on a wall to cut the opening · then drag it along the wall',
+  column: 'Click to place a pillar · snaps to wall corners and along walls · Alt = no snap · Esc to finish',
   item: 'Click to place the item',
   dimension: 'Click two points to add a dimension line · drag it later to offset',
   label: 'Click to add a text note',

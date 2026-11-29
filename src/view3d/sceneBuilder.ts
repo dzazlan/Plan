@@ -11,6 +11,8 @@ import { fitInto, loadModelClone } from '../io/modelStore';
 import { generatorFor } from '../furniture/registry';
 import { generatedLight } from '../furniture/build';
 import type { LightSpec } from '../furniture/types';
+import { buildRoof, buildStructure } from './builders/structure';
+import { phaseIndex, type Phase } from '../structure/elements';
 
 /**
  * Keeps 3D objects for unchanged entities between rebuilds. Keys are derived from the
@@ -123,6 +125,9 @@ export interface BuildOptions {
   showCeilings: boolean;
   showElectrical?: boolean;
   showPlumbing?: boolean;
+  /** Construction phase to show ('all' = finished building). */
+  phase?: Phase;
+  showRoofs?: boolean;
   onAsyncLoad: () => void;
 }
 
@@ -135,6 +140,18 @@ export function buildBuilding(project: Project, cache: SceneCache, opts: BuildOp
     if (!opts.visibleLevels.has(level.id) || !level.visible) continue;
     root.add(buildLevel(project, level, level.elevation > lowest + 0.01, cache, opts));
   }
+  const phase = opts.phase ?? 'all';
+  const visible = new Set(levels.filter((l) => opts.visibleLevels.has(l.id) && l.visible).map((l) => l.id));
+  const structKey = `struct|${phase}|${[...visible].join(',')}|${JSON.stringify(project.structure)}|${JSON.stringify(project.columns)}|${JSON.stringify(project.levels)}|${JSON.stringify(project.walls.map((w) => [w.id, w.levelId, w.a, w.b, w.bulge, w.thickness, w.height, w.heightEnd, w.material]))}|${JSON.stringify(project.openings)}`;
+  if (project.columns.length || project.walls.length) root.add(cache.get(structKey, () => buildStructure(project, { phase, visibleLevels: visible })));
+  if (opts.showRoofs !== false && phaseIndex(phase) >= phaseIndex('roof')) {
+    for (const r of project.roofs) {
+      if (!visible.has(r.levelId)) continue;
+      const wallsKey = JSON.stringify(project.walls.filter((w) => w.levelId === r.levelId).map((w) => [w.height, w.heightEnd, w.material]));
+      const lvl = project.levels.find((l) => l.id === r.levelId);
+      root.add(cache.get(`roof|${JSON.stringify(r)}|${wallsKey}|${lvl?.elevation}|${lvl?.height}`, () => buildRoof(project, r)));
+    }
+  }
   return root;
 }
 
@@ -142,12 +159,15 @@ function buildLevel(project: Project, level: Level, upper: boolean, cache: Scene
   const g = new THREE.Group();
   g.name = level.name;
   g.position.y = level.elevation;
+  const pi = phaseIndex(opts.phase ?? 'all');
+  const finished = pi >= phaseIndex('all');
+  if (pi < phaseIndex('walls')) return g;
   for (const w of project.walls) {
     if (w.levelId !== level.id) continue;
     const ops = project.openings.filter((o) => o.wallId === w.id);
     const ja = isJoined(project, w, 'a');
     const jb = isJoined(project, w, 'b');
-    const key = `wall|${JSON.stringify(w)}|${JSON.stringify(ops)}|${ja}|${jb}`;
+    const key = `wall|${JSON.stringify(w)}|${JSON.stringify(ops)}|${ja}|${jb}|${finished}`;
     g.add(
       cache.get(key, () => {
         const grp = new THREE.Group();
@@ -156,7 +176,7 @@ function buildLevel(project: Project, level: Level, upper: boolean, cache: Scene
         mesh.receiveShadow = true;
         mesh.userData.wallId = w.id;
         grp.add(mesh);
-        for (const o of ops) grp.add(buildOpening(o, w));
+        for (const o of ops) grp.add(buildOpening(o, w, !finished));
         return grp;
       }),
     );
@@ -171,7 +191,7 @@ function buildLevel(project: Project, level: Level, upper: boolean, cache: Scene
       m.userData.roomId = r.id;
       return m;
     }));
-    if (opts.showCeilings && r.showCeiling) {
+    if (opts.showCeilings && r.showCeiling && finished) {
       g.add(cache.get(`ceil|${JSON.stringify(r)}|${level.height}`, () => {
         const m = buildCeiling(r);
         m.position.y = level.height - 0.005;
@@ -179,6 +199,7 @@ function buildLevel(project: Project, level: Level, upper: boolean, cache: Scene
       }));
     }
   }
+  if (!finished) return g;
   for (const r of project.mep ?? []) {
     if (r.levelId !== level.id) continue;
     const k = MEP_KINDS[r.kind];

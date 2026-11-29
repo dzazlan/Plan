@@ -107,6 +107,39 @@ export default function EstimatePanel() {
         )}
       </Section>
 
+      {(takeoff.structure.rows.length > 0 || takeoff.structure.doorFrames + takeoff.structure.windowFrames > 0) && (
+        <Section title="Structure" right={<span className="text-[10px] text-slate-400">priced in materials below</span>}>
+          <div className="space-y-0.5 text-xs">
+            <div className="flex justify-between border-b border-slate-200 pb-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-700">
+              <span>Element</span>
+              <span>Concrete · steel</span>
+            </div>
+            {takeoff.structure.rows.map((r) => (
+              <div key={r.kind} className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
+                <span className="truncate">
+                  {r.name}
+                  <span className="text-slate-400"> · {r.kind === 'pad' || r.kind === 'column' ? `${r.count} no.` : r.kind === 'roof-slab' ? '' : formatLength(r.length, settings.units)}</span>
+                </span>
+                <span className="shrink-0">{r.kind === 'fwall' ? 'blockwork' : `${formatQty(r.concrete, 2)} m³ · ${Math.round(r.steel)} kg`}</span>
+              </div>
+            ))}
+            <div className="flex justify-between border-t border-slate-200 pt-0.5 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100">
+              <span>Total RC</span>
+              <span>
+                {formatQty(takeoff.structure.concrete, 2)} m³ · {Math.round(takeoff.structure.steel)} kg
+              </span>
+            </div>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs">
+            <Stat label="Excavation" value={`${formatQty(takeoff.structure.excavation, 1)} m³`} />
+            <Stat label="Formwork" value={`${formatQty(takeoff.structure.formwork, 1)} m²`} />
+            <Stat label="Door / window frames" value={`${takeoff.structure.doorFrames} / ${takeoff.structure.windowFrames}`} />
+            <Stat label="Roof surface" value={takeoff.structure.roofSurface ? formatArea(takeoff.structure.roofSurface, settings.units) : 'add a roof'} />
+          </div>
+          <p className="mt-1 text-[10.5px] leading-snug text-slate-500">Taken from the Structure tab: footings, plinth beam, pillars, ring beams, lintels and roofs. Steel uses typical bar ratios for each element.</p>
+        </Section>
+      )}
+
       <Section title="Materials (incl. electrical & plumbing)" right={<Segmented small value={settings.currency} onChange={(v) => settings.update({ currency: v })} options={[{ value: 'MVR', label: 'MVR' }, { value: 'USD', label: 'USD' }]} />}>
         {lines.length === 0 ? (
           <p className="text-xs text-slate-500">Draw walls and rooms to see quantities and costs.</p>

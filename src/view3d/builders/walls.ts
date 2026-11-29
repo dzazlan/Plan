@@ -105,7 +105,7 @@ function box(w: number, h: number, d: number, mat: THREE.Material, x: number, y:
   return m;
 }
 
-export function buildOpening(o: Opening, w: Wall): THREE.Group {
+export function buildOpening(o: Opening, w: Wall, framesOnly = false): THREE.Group {
   const g = new THREE.Group();
   const p = wallPointAt(w, o.t);
   const t = wallTangentAt(w, o.t);
@@ -125,10 +125,15 @@ export function buildOpening(o: Opening, w: Wall): THREE.Group {
 
   if (o.kind === 'opening') return g;
   // frame
-  const fm = o.kind === 'door-glass' || o.kind === 'door-sliding' || !isDoor(o.kind) ? darkFrame : frameMat;
+  const fm = framesOnly ? wood : o.kind === 'door-glass' || o.kind === 'door-sliding' || !isDoor(o.kind) ? darkFrame : frameMat;
   g.add(box(fw, H, th + 0.02, fm, -W / 2 + fw / 2, sill + H / 2, 0));
   g.add(box(fw, H, th + 0.02, fm, W / 2 - fw / 2, sill + H / 2, 0));
   g.add(box(W, fw, th + 0.02, fm, 0, sill + H - fw / 2, 0));
+  if (framesOnly) {
+    // construction stage: just the frame set into the wall
+    if (!isDoor(o.kind)) g.add(box(W, fw, th + 0.02, fm, 0, sill + fw / 2, 0));
+    return g;
+  }
 
   if (!isDoor(o.kind)) {
     g.add(box(W, fw, th + 0.04, fm, 0, sill + fw / 2, 0));
