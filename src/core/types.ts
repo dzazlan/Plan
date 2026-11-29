@@ -69,6 +69,28 @@ export interface Opening {
   flip: boolean;
 }
 
+export type CeilingFinish = 'gypsum' | 'pvc' | 'plywood';
+/** Nominal sawn pine sections (inches). */
+export type TimberSize = '2x2' | '2x3' | '2x4';
+
+/** Timber-grid ceiling: pine joists and battens at ceiling height with a board or panel finish. */
+export interface CeilingSpec {
+  /** Ceiling height above the floor; 0 = at the top of the walls. */
+  height: number;
+  finish: CeilingFinish;
+  /** Main joists (runners). */
+  joist: TimberSize;
+  /** Cross battens between the joists, and the perimeter batten on the walls. */
+  batten: TimberSize;
+  joistSpacing: number;
+  battenSpacing: number;
+  /** Direction the main joists run: 'auto' spans the short way across the room. */
+  direction: 'auto' | 'x' | 'y';
+  /** Joists hung from the roof structure or slab above (otherwise they span wall to wall). */
+  hangers: boolean;
+  hangerSpacing: number;
+}
+
 export interface Room {
   id: string;
   levelId: string;
@@ -78,6 +100,8 @@ export interface Room {
   floorColor: string;
   ceilingColor: string;
   showCeiling: boolean;
+  /** This room's own ceiling settings; anything left out comes from the floor's settings. */
+  ceiling?: Partial<CeilingSpec>;
 }
 
 export interface Item {
@@ -165,6 +189,8 @@ export interface Level {
   elevation: number;
   height: number;
   visible: boolean;
+  /** Ceiling settings for every room on this floor (rooms can override them). */
+  ceiling?: Partial<CeilingSpec>;
 }
 
 export interface Site {

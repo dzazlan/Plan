@@ -2,13 +2,14 @@ import type { Column, Project, Vec2 } from '../core/types';
 import { add, norm, rectCorners, scale, sub, wallPointAt, wallPolyline, wallTangentAt } from '../core/geometry';
 import { isStructuralWall } from './graph';
 
-export type Phase = 'foundation' | 'pillars' | 'walls' | 'roof' | 'all';
+export type Phase = 'foundation' | 'pillars' | 'walls' | 'roof' | 'ceiling' | 'all';
 export const PHASES: { id: Phase; name: string; short: string; hint: string }[] = [
   { id: 'foundation', name: 'Foundation', short: '1 Foundation', hint: 'Excavate, then cast pad footings under the pillars, strip footings under the walls and the plinth beam' },
   { id: 'pillars', name: 'Pillars & beams', short: '2 Pillars', hint: 'Cast the RC pillars and the ring / tie beams that tie them together' },
   { id: 'walls', name: 'Walls & frames', short: '3 Walls', hint: 'Block walls with door and window frames set in, plus lintels over openings' },
   { id: 'roof', name: 'Roof', short: '4 Roof', hint: 'Roof structure and covering, gable infill walls' },
-  { id: 'all', name: 'Finished', short: '5 Finished', hint: 'Finished building with doors, windows, floors and furniture' },
+  { id: 'ceiling', name: 'Ceiling', short: '5 Ceiling', hint: 'Pine timber grid (joists and battens) at ceiling height, then PVC panels or gypsum board screwed on and the joints plastered' },
+  { id: 'all', name: 'Finished', short: '6 Finished', hint: 'Finished building with doors, windows, floors and furniture' },
 ];
 export const phaseIndex = (p: Phase) => PHASES.findIndex((x) => x.id === p);
 

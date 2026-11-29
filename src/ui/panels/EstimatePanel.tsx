@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { PIECE_LENGTH, TIMBER, TIMBER_SIZES, FINISHES } from '../../ceiling/ceiling';
+import type { CeilingFinish } from '../../core/types';
 import { Download, ExternalLink, Pencil, RotateCcw, Upload } from 'lucide-react';
 import { useProject, mutate } from '../../store/projectStore';
 import { useSettings, useUI } from '../../store/uiStore';
@@ -137,6 +139,38 @@ export default function EstimatePanel() {
             <Stat label="Roof surface" value={takeoff.structure.roofSurface ? formatArea(takeoff.structure.roofSurface, settings.units) : 'add a roof'} />
           </div>
           <p className="mt-1 text-[10.5px] leading-snug text-slate-500">Taken from the Structure tab: footings, plinth beam, pillars, ring beams, lintels and roofs. Steel uses typical bar ratios for each element.</p>
+        </Section>
+      )}
+
+      {takeoff.ceiling.rooms > 0 && (
+        <Section title="Ceilings" right={<span className="text-[10px] text-slate-400">priced in materials below</span>}>
+          <div className="space-y-0.5 text-xs">
+            {TIMBER_SIZES.filter((s) => takeoff.ceiling.timber[s] > 0).map((s) => (
+              <div key={s} className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
+                <span>{TIMBER[s].name}</span>
+                <span className="shrink-0">
+                  {formatLength(takeoff.ceiling.timber[s], settings.units)} · {Math.ceil((takeoff.ceiling.timber[s] * 1.1) / PIECE_LENGTH)} × 12 ft
+                </span>
+              </div>
+            ))}
+            {(Object.keys(FINISHES) as CeilingFinish[])
+              .filter((f) => takeoff.ceiling.areaByFinish[f] > 0)
+              .map((f) => (
+                <div key={f} className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
+                  <span>{FINISHES[f].short}</span>
+                  <span className="shrink-0">{formatArea(takeoff.ceiling.areaByFinish[f], settings.units)}</span>
+                </div>
+              ))}
+            {takeoff.ceiling.hangers > 0 && (
+              <div className="flex justify-between gap-2 text-slate-600 dark:text-slate-300">
+                <span>Hangers</span>
+                <span className="shrink-0">{takeoff.ceiling.hangers} no.</span>
+              </div>
+            )}
+          </div>
+          <p className="mt-1 text-[10.5px] leading-snug text-slate-500">
+            From each room's ceiling grid in the Structure tab ({takeoff.ceiling.rooms} room{takeoff.ceiling.rooms === 1 ? '' : 's'}): main joists, cross battens and the batten round the walls, bought in 12 ft lengths with 10% for offcuts.
+          </p>
         </Section>
       )}
 

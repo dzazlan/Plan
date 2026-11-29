@@ -3,6 +3,7 @@ import { boundsOf, closestPointOnSegment, dist, pointInPolygon, wallLength, wall
 import { WALL_MATERIALS } from '../core/materials';
 import { columnsOnWall, isStructuralWall } from './graph';
 import { roofBase, roofModel } from './roof';
+import { ceilingWarnings } from '../ceiling/ceiling';
 
 /**
  * Preliminary structural check (rule-of-thumb, BS 8110-style): a load takedown from the top
@@ -318,6 +319,8 @@ export function analyzeStructure(p: Project): Analysis {
       for (const r of p.rooms.filter((x) => x.levelId === L.id && x.points.length >= 3)) {
         slab = Math.max(slab, roundUp(slabSpan(r.points) / 28, 0.025));
       }
+
+  warnings.push(...ceilingWarnings(p));
 
   return {
     storeys,

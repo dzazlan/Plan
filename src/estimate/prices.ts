@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export const PRICE_SOURCE = 'https://price.mv/category/construction-materials';
 
-export type PriceCategory = 'Cement & concrete' | 'Blocks & masonry' | 'Structure & frames' | 'Sand & aggregates' | 'Steel & roofing' | 'Tiles & finishes' | 'Paint' | 'Gypsum & boards' | 'Glass & timber' | 'Electrical' | 'Plumbing';
+export type PriceCategory = 'Cement & concrete' | 'Blocks & masonry' | 'Structure & frames' | 'Sand & aggregates' | 'Steel & roofing' | 'Tiles & finishes' | 'Paint' | 'Gypsum & boards' | 'Ceiling & timber' | 'Glass & timber' | 'Electrical' | 'Plumbing';
 
 export interface PriceItem {
   id: string;
@@ -46,6 +46,20 @@ export const BASELINE_PRICES: PriceItem[] = [
   { id: 'primer', name: 'Wall primer / sealer', unit: 'L', price: 62, category: 'Paint' },
   { id: 'gypsum-board', name: 'Gypsum board 12.5 mm (1.2×2.4 m)', unit: 'sheet', price: 168, category: 'Gypsum & boards' },
   { id: 'metal-stud', name: 'Metal stud & track (per m² of partition)', unit: 'm²', price: 95, category: 'Gypsum & boards' },
+  { id: 'pine-2x2', name: 'Pine timber 2″ × 2″ (12 ft length)', unit: 'pc', price: 42, category: 'Ceiling & timber' },
+  { id: 'pine-2x3', name: 'Pine timber 2″ × 3″ (12 ft length)', unit: 'pc', price: 65, category: 'Ceiling & timber' },
+  { id: 'pine-2x4', name: 'Pine timber 2″ × 4″ (12 ft length)', unit: 'pc', price: 88, category: 'Ceiling & timber' },
+  { id: 'timber-treatment', name: 'Anti-termite timber treatment', unit: 'L', price: 95, category: 'Ceiling & timber' },
+  { id: 'ceiling-hanger', name: 'Ceiling hanger (GI strap / rod with fixings)', unit: 'pc', price: 8, category: 'Ceiling & timber' },
+  { id: 'ceiling-fixings', name: 'Ceiling nails & screws', unit: 'm²', price: 6, category: 'Ceiling & timber' },
+  { id: 'pvc-panel', name: 'PVC ceiling panel (tongue & groove)', unit: 'm²', price: 115, category: 'Ceiling & timber' },
+  { id: 'pvc-trim', name: 'PVC ceiling edge trim / cornice', unit: 'm', price: 22, category: 'Ceiling & timber' },
+  { id: 'plywood-ceiling', name: 'Plywood 6 mm (4×8 ft sheet)', unit: 'sheet', price: 260, category: 'Ceiling & timber' },
+  { id: 'timber-beading', name: 'Timber beading / cornice', unit: 'm', price: 18, category: 'Ceiling & timber' },
+  { id: 'joint-compound', name: 'Gypsum jointing compound (20 kg bag)', unit: 'bag', price: 185, category: 'Gypsum & boards' },
+  { id: 'joint-tape', name: 'Joint tape (75 m roll)', unit: 'pc', price: 45, category: 'Gypsum & boards' },
+  { id: 'drywall-screw', name: 'Drywall screws (box of 1000)', unit: 'pc', price: 160, category: 'Gypsum & boards' },
+  { id: 'gypsum-cornice', name: 'Gypsum cornice', unit: 'm', price: 35, category: 'Gypsum & boards' },
   { id: 'glass-10', name: 'Toughened glass 10 mm', unit: 'm²', price: 1150, category: 'Glass & timber' },
   { id: 'wood-panel', name: 'Wood wall paneling', unit: 'm²', price: 480, category: 'Glass & timber' },
   { id: 'cable-2.5', name: 'Cable 2.5 mm² twin + earth (power)', unit: 'm', price: 14, category: 'Electrical' },
