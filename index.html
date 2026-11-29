@@ -6,6 +6,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="2D/3D floor plan, interior design and landscaping studio that runs entirely in your browser." />
     <title>Floor Plan Studio</title>
+    <script>
+      // If this page was cached from an older deploy, its script files may be gone. Reload once, bypassing the cache.
+      window.addEventListener(
+        'error',
+        function (e) {
+          var t = e.target;
+          if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+          try {
+            if (sessionStorage.getItem('fps.reloadedForUpdate')) return;
+            sessionStorage.setItem('fps.reloadedForUpdate', '1');
+          } catch (_) {
+            return;
+          }
+          var u = new URL(location.href);
+          u.searchParams.set('v', String(Date.now()));
+          location.replace(u.toString());
+        },
+        true,
+      );
+    </script>
   </head>
   <body>
     <div id="root"></div>

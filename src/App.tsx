@@ -12,6 +12,7 @@ import { saveProjectFile, readProjectFile } from './io/projectFile';
 import { importModelFile } from './io/importModel';
 import { formatOf } from './io/modelStore';
 import { registry } from './core/registry';
+import ErrorBoundary from './ui/ErrorBoundary';
 import './structure/liveAnalysis';
 
 const View3D = lazy(() => import('./view3d/View3D'));
@@ -170,9 +171,11 @@ export default function App() {
         <main className="relative flex min-w-0 flex-1">
           {view === 'map' ? (
             <div className="relative min-w-0 flex-1">
-              <Suspense fallback={<Loading label="Loading map…" />}>
-                <MapView />
-              </Suspense>
+              <ErrorBoundary label="map">
+                <Suspense fallback={<Loading label="Loading map…" />}>
+                  <MapView />
+                </Suspense>
+              </ErrorBoundary>
             </div>
           ) : (
             <>
@@ -183,9 +186,11 @@ export default function App() {
               )}
               {show3d && (
                 <div className="relative min-w-0 flex-1">
-                  <Suspense fallback={<Loading label="Loading 3D engine…" />}>
-                    <View3D />
-                  </Suspense>
+                  <ErrorBoundary label="3D view">
+                    <Suspense fallback={<Loading label="Loading 3D engine…" />}>
+                      <View3D />
+                    </Suspense>
+                  </ErrorBoundary>
                 </div>
               )}
             </>
