@@ -220,6 +220,10 @@ export function analyzeStructure(p: Project): Analysis {
         const side = Math.max(0.9, roundUp(Math.sqrt((service * 1.1) / spec.soilBearing), 0.075));
         r.footing = side;
         r.footingThickness = Math.max(0.3, roundUp(((side - Math.min(c.width, c.depth)) / 2) * 0.45, 0.05));
+        const have = c.footing ?? spec.footingSize;
+        const pressure = (service * 1.1) / (have * have);
+        if (pressure > spec.soilBearing * 1.02)
+          warnings.push({ severity: 'error', levelId: L.id, at: { x: c.x, y: c.y }, text: `Footing too small: ${cm(have)} cm square puts ${Math.round(pressure)} kPa on soil rated ${spec.soilBearing} kPa. Make it at least ${cm(side)} cm square.` });
       }
       results.set(c.id, r);
       if (r.utilisation > 1) warnings.push({ severity: 'error', levelId: L.id, at: { x: c.x, y: c.y }, text: `Pillar overloaded: ${Math.round(ultimate)} kN on a ${cm(c.width)}×${cm(c.depth)} cm section (holds about ${Math.round(capacity)} kN). Use ${cm(suggested[0])}×${cm(suggested[1])} cm.` });
@@ -258,7 +262,7 @@ export function analyzeStructure(p: Project): Analysis {
       }
     }
     if (!cols.length && p.walls.some((w) => w.levelId === L.id) && !isRoofLevel(L))
-      warnings.push({ severity: storeys > 1 ? 'warn' : 'info', levelId: L.id, text: `No pillars on ${L.name}, so the walls carry everything (load-bearing). Use "Auto-place pillars" for an RC frame${storeys > 1 ? ', which is the usual choice for more than one storey' : ''}.` });
+      warnings.push({ severity: storeys > 1 ? 'warn' : 'info', levelId: L.id, text: `No pillars on ${L.name}, so the walls carry everything (load-bearing). Turn on "Automatic pillars" or press "Re-place" for an RC frame${storeys > 1 ? ', which is the usual choice for more than one storey' : ''}.` });
   });
 
   // --- ground floor: footings
@@ -287,6 +291,9 @@ export function analyzeStructure(p: Project): Analysis {
   for (const w of gWalls) maxLine = Math.max(maxLine, wallLineLoad(w) + spec.plinthWidth * spec.plinthDepth * CONCRETE);
   if (gLen > 0) maxLine += wallBearingLoad / gLen;
   const stripWidth = Math.max(0.45, roundUp((maxLine * 1.1) / spec.soilBearing, 0.075));
+  const stripInUse = spec.autoSize ? Math.max(spec.stripWidth, spec.autoStripWidth || 0) : spec.stripWidth;
+  if (gWalls.length && stripInUse < stripWidth - 0.01)
+    warnings.push({ severity: 'warn', levelId: ground.id, text: `Strip footings are ${cm(stripInUse)} cm wide but the walls need about ${cm(stripWidth)} cm on this soil.` });
 
   const columnSize: Record<string, [number, number]> = {};
   let maxLoad = 0;
@@ -354,4 +361,38 @@ export function applySuggestions(p: Project, a: Analysis) {
     p.structure.columnDepth = gs[1];
   }
   p.structure.plinthWidth = Math.max(p.structure.plinthWidth, gs?.[0] ?? 0.23);
+}
+
+/**
+ * Automatic sizing: footings under every pillar (unless set by hand), the strip footing width,
+ * and the section of automatic pillars, all from the load takedown. The project's sizes are minimums.
+ * Returns true if anything changed.
+ */
+export function applyAutoSizing(p: Project, a: Analysis): boolean {
+  const spec = p.structure;
+  let changed = false;
+  const set = <T extends object, K extends keyof T>(o: T, k: K, v: T[K]) => {
+    if (o[k] !== v) {
+      o[k] = v;
+      changed = true;
+    }
+  };
+  for (const c of p.columns) {
+    const r = a.columns.get(c.id);
+    if (!r) continue;
+    if (!c.sizeCustom) {
+      const need = r.suggested;
+      const lo = Math.max(Math.min(spec.columnWidth, spec.columnDepth), need[0]);
+      const hi = Math.max(Math.max(spec.columnWidth, spec.columnDepth), need[1]);
+      const wide = spec.columnWidth >= spec.columnDepth;
+      set(c, 'width', wide ? hi : lo);
+      set(c, 'depth', wide ? lo : hi);
+    }
+    if (r.footing && !c.footingCustom) {
+      set(c, 'footing', Math.max(spec.footingSize, r.footing));
+      set(c, 'footingThickness', Math.max(spec.footingThickness, r.footingThickness ?? 0.3));
+    }
+  }
+  set(spec, 'autoStripWidth', a.stripWidth);
+  return changed;
 }

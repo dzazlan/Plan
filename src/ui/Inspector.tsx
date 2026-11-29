@@ -2,7 +2,7 @@ import { Copy, FlipHorizontal, Trash2, X } from 'lucide-react';
 import { useProject, mutate } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
 import { deleteSelection, duplicateSelection, moveJoinedEndpoint, retraceRoof } from '../store/actions';
-import { analyzeStructure } from '../structure/analysis';
+import { useAnalysis } from '../structure/liveAnalysis';
 import { roofBase, roofModel, roofStats } from '../structure/roof';
 import { ROOF_COVERINGS, ROOF_TYPES } from '../structure/spec';
 import type { Roof, RoofCovering, RoofType, MepKind, FloorMaterialId, OpeningKind, PlantSpecies, Project, TerrainKind, WallMaterialId } from '../core/types';
@@ -32,6 +32,7 @@ export default function Inspector() {
   const select = useUI((s) => s.select);
   const project = useProject((s) => s.project);
   const units = useSettings((s) => s.units);
+  const liveAnalysis = useAnalysis((s) => s.a);
   if (!sel) return null;
 
   const edit = (fn: (p: Draft) => void) => mutate(fn);
@@ -269,16 +270,25 @@ export default function Inspector() {
         }
       });
     const lowest = [...project.levels].sort((a, b) => a.elevation - b.elevation)[0];
-    const r = analyzeStructure(project).columns.get(c.id);
+    const r = liveAnalysis?.columns.get(c.id);
     title = 'Pillar (RC column)';
     body = (
       <>
         <div className="grid grid-cols-2 gap-2">
-          <LengthInput label="Width" hint="small" value={c.width} onChange={(v) => upd((x) => (x.width = Math.max(0.1, v)))} />
-          <LengthInput label="Depth" hint="small" value={c.depth} onChange={(v) => upd((x) => (x.depth = Math.max(0.1, v)))} />
+          <LengthInput label={c.sizeCustom || !project.structure.autoSize ? 'Width' : 'Width (auto)'} hint="small" value={c.width} onChange={(v) => upd((x) => {
+            x.width = Math.max(0.1, v);
+            x.sizeCustom = true;
+          })} />
+          <LengthInput label={c.sizeCustom || !project.structure.autoSize ? 'Depth' : 'Depth (auto)'} hint="small" value={c.depth} onChange={(v) => upd((x) => {
+            x.depth = Math.max(0.1, v);
+            x.sizeCustom = true;
+          })} />
           <NumberInput label="Rotation" suffix="°" value={Math.round((c.rotation * 180) / Math.PI)} onChange={(v) => upd((x) => (x.rotation = (v * Math.PI) / 180))} />
           {c.levelId === lowest?.id && (
-            <LengthInput label="Pad footing" value={c.footing ?? project.structure.footingSize} onChange={(v) => upd((x) => (x.footing = Math.max(0.4, v)))} />
+            <LengthInput label={c.footingCustom ? 'Pad footing (yours)' : 'Pad footing (auto)'} value={c.footing ?? project.structure.footingSize} onChange={(v) => upd((x) => {
+              x.footing = Math.max(0.4, v);
+              x.footingCustom = true;
+            })} />
           )}
         </div>
         {r && (
@@ -288,6 +298,14 @@ export default function Inspector() {
             Suggested: {formatLength(r.suggested[0], units)} × {formatLength(r.suggested[1], units)}
             {r.footing ? ` on a ${formatLength(r.footing, units)} square footing` : ''}.
           </div>
+        )}
+        {project.structure.autoSize && (c.sizeCustom || c.footingCustom) && (
+          <button onClick={() => upd((x) => {
+            x.sizeCustom = false;
+            x.footingCustom = false;
+          })} className="rounded-lg border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
+            Back to automatic sizes
+          </button>
         )}
         <p className="text-[11px] text-slate-500">Q / E rotate by 15°. Drag in 2D to move; it snaps to wall corners and wall lines.</p>
       </>

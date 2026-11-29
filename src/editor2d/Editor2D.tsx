@@ -35,7 +35,7 @@ import {
 import { itemSymbols } from './symbols';
 import { ColumnShape, FoundationLayer, RoofShape, WarningMarkers, phaseGhostsWalls } from './structureLayer';
 import { makeColumn } from '../structure/spec';
-import { analyzeStructure } from '../structure/analysis';
+import { useAnalysis } from '../structure/liveAnalysis';
 import type { Column, Roof } from '../core/types';
 
 type KEvt = Konva.KonvaEventObject<MouseEvent | TouchEvent>;
@@ -155,7 +155,8 @@ export default function Editor2D() {
   const labels = useMemo(() => project.labels.filter((w) => w.levelId === levelId), [project.labels, levelId]);
   const columns = useMemo(() => project.columns.filter((w) => w.levelId === levelId), [project.columns, levelId]);
   const roofs = useMemo(() => project.roofs.filter((w) => w.levelId === levelId), [project.roofs, levelId]);
-  const analysis = useMemo(() => (structureTab ? analyzeStructure(project) : null), [structureTab, project]);
+  const liveAnalysis = useAnalysis((s) => s.a);
+  const analysis = structureTab || phase !== 'all' ? liveAnalysis : null;
 
   const planCenter = useMemo(() => {
     const b = boundsOf(walls.flatMap((w) => [w.a, w.b]));
