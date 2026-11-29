@@ -104,7 +104,7 @@ export function emptyProject(name = 'Untitled plan'): Project {
     mep: [],
     columns: [],
     roofs: [],
-    structure: { ...DEFAULT_STRUCTURE },
+    structure: { ...DEFAULT_STRUCTURE, pillarExclusions: [] },
     site: { lat: 4.1755, lng: 73.5093, northAngle: 0, plot: [], setback: 1.5, ground: 'sand' },
   };
 }

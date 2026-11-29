@@ -12,6 +12,7 @@ import { saveProjectFile, readProjectFile } from './io/projectFile';
 import { importModelFile } from './io/importModel';
 import { formatOf } from './io/modelStore';
 import { registry } from './core/registry';
+import './structure/liveAnalysis';
 
 const View3D = lazy(() => import('./view3d/View3D'));
 const MapView = lazy(() => import('./map/MapView'));

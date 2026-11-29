@@ -62,6 +62,16 @@ export function padSize(p: Project, c: Column): number {
   return c.footing ?? p.structure.footingSize;
 }
 
+export function padThickness(p: Project, c: Column): number {
+  return c.footingThickness ?? p.structure.footingThickness;
+}
+
+/** Strip footing width in use: the set width, or the load-based width when auto-sizing asks for more. */
+export function stripWidthOf(p: Project): number {
+  const s = p.structure;
+  return s.autoSize ? Math.max(s.stripWidth, s.autoStripWidth || 0) : s.stripWidth;
+}
+
 export function padOutline(p: Project, c: Column): Vec2[] {
   const s = padSize(p, c);
   return rectCorners(c.x, c.y, s, s, c.rotation);
@@ -78,6 +88,7 @@ export function structuralMembers(p: Project): Member[] {
   const plinthTop = ground.elevation + s.plinthTop;
   const plinthBottom = plinthTop - s.plinthDepth;
   const stripTop = fBottom + s.stripThickness;
+  const stripW = stripWidthOf(p);
 
   for (const L of levels) {
     const walls = p.walls.filter((w) => w.levelId === L.id && isStructuralWall(w));
@@ -93,9 +104,9 @@ export function structuralMembers(p: Project): Member[] {
         if (L.id === ground.id) {
           // extend foundation members at the wall ends so corners overlap
           const d = norm(sub(b, a));
-          const ea = i === 1 ? s.stripWidth / 2 : 0;
-          const eb = i === pl.length - 1 ? s.stripWidth / 2 : 0;
-          out.push({ kind: 'strip', levelId: L.id, a: sub(a, scale(d, ea)), b: add(b, scale(d, eb)), width: s.stripWidth, bottom: [fBottom, fBottom], top: [stripTop, stripTop] });
+          const ea = i === 1 ? stripW / 2 : 0;
+          const eb = i === pl.length - 1 ? stripW / 2 : 0;
+          out.push({ kind: 'strip', levelId: L.id, a: sub(a, scale(d, ea)), b: add(b, scale(d, eb)), width: stripW, bottom: [fBottom, fBottom], top: [stripTop, stripTop] });
           if (s.foundationWall && plinthBottom > stripTop + 0.02)
             out.push({ kind: 'fwall', levelId: L.id, a, b, width: Math.max(w.thickness, 0.15), bottom: [stripTop, stripTop], top: [plinthBottom, plinthBottom] });
           const pe = s.plinthWidth / 2;
@@ -125,12 +136,12 @@ export function structuralMembers(p: Project): Member[] {
     }
     for (const c of p.columns.filter((x) => x.levelId === L.id)) {
       const top = L.elevation + L.height;
-      const bottom = L.id === ground.id ? fBottom + s.footingThickness : L.elevation;
+      const bottom = L.id === ground.id ? fBottom + padThickness(p, c) : L.elevation;
       out.push(columnMember(c, bottom, top));
       if (L.id === ground.id) {
         const fs = padSize(p, c);
         const d = { x: Math.cos(c.rotation), y: Math.sin(c.rotation) };
-        out.push({ kind: 'pad', levelId: L.id, a: add(c, scale(d, -fs / 2)), b: add(c, scale(d, fs / 2)), width: fs, bottom: [fBottom, fBottom], top: [fBottom + s.footingThickness, fBottom + s.footingThickness], columnId: c.id });
+        out.push({ kind: 'pad', levelId: L.id, a: add(c, scale(d, -fs / 2)), b: add(c, scale(d, fs / 2)), width: fs, bottom: [fBottom, fBottom], top: [fBottom + padThickness(p, c), fBottom + padThickness(p, c)], columnId: c.id });
       }
     }
   }

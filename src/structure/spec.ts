@@ -27,15 +27,22 @@ export const DEFAULT_STRUCTURE: StructureSpec = {
   soilBearing: 100,
   concreteGrade: 25,
   liveLoad: 2,
+  autoPillars: true,
+  autoSize: true,
+  autoStripWidth: 0,
+  pillarExclusions: [],
 };
 
 export function normalizeStructure(raw: unknown): StructureSpec {
-  const out: StructureSpec = { ...DEFAULT_STRUCTURE };
+  const out: StructureSpec = { ...DEFAULT_STRUCTURE, pillarExclusions: [] };
   if (raw && typeof raw === 'object') {
     for (const k of Object.keys(DEFAULT_STRUCTURE) as (keyof StructureSpec)[]) {
       const v = (raw as Record<string, unknown>)[k];
+      if (k === 'pillarExclusions') continue;
       if (typeof v === typeof DEFAULT_STRUCTURE[k] && (typeof v !== 'number' || Number.isFinite(v))) (out as unknown as Record<string, unknown>)[k] = v;
     }
+    const ex = (raw as Record<string, unknown>).pillarExclusions;
+    if (Array.isArray(ex)) out.pillarExclusions = ex.filter((e) => e && typeof e.levelId === 'string' && Number.isFinite(e.x) && Number.isFinite(e.y)).map((e) => ({ levelId: e.levelId, x: e.x, y: e.y }));
   }
   return out;
 }

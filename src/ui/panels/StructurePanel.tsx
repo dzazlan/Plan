@@ -1,14 +1,15 @@
 import { useMemo } from 'react';
-import { AlertTriangle, Columns3, Home, Info, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { AlertTriangle, Columns3, Home, Info, Sparkles, Wand2 } from 'lucide-react';
 import { useProject, mutate } from '../../store/projectStore';
 import { useSettings, useUI } from '../../store/uiStore';
-import { autoPlaceColumns, clearAutoColumns, roofFromWalls, useActiveLevelId } from '../../store/actions';
+import { autoPlaceColumns, roofFromWalls, setAutoPillars, useActiveLevelId } from '../../store/actions';
 import type { RoofType, StructureSpec } from '../../core/types';
 import { Button, LengthInput, NumberInput, Section, Select, Toggle } from '../common';
 import { formatLength } from '../../core/units';
 import { PHASES } from '../../structure/elements';
 import { ROOF_TYPES } from '../../structure/spec';
 import { analyzeStructure, applySuggestions } from '../../structure/analysis';
+import { useAnalysis } from '../../structure/liveAnalysis';
 
 const SOILS: { value: string; label: string; kpa: number }[] = [
   { value: '75', label: 'Loose / filled coral sand (75 kPa)', kpa: 75 },
@@ -26,7 +27,8 @@ export default function StructurePanel() {
   const level = project.levels.find((l) => l.id === levelId)!;
   const cols = project.columns.filter((c) => c.levelId === levelId);
   const roofs = project.roofs.filter((r) => r.levelId === levelId);
-  const analysis = useMemo(() => analyzeStructure(project), [project]);
+  const live = useAnalysis((s) => s.a);
+  const analysis = useMemo(() => live ?? analyzeStructure(project), [live, project]);
   const fmt = (m: number) => formatLength(m, units);
   const upd = (patch: Partial<StructureSpec>) =>
     mutate((p) => {
@@ -61,34 +63,35 @@ export default function StructurePanel() {
 
       <Section title={`Pillars · ${level.name}`} right={<span className="text-[10px] text-slate-400">{cols.length} placed</span>}>
         <div className="grid grid-cols-3 gap-2">
-          <LengthInput label="Width" hint="small" value={spec.columnWidth} onChange={(v) => upd({ columnWidth: Math.max(0.1, v) })} />
-          <LengthInput label="Depth" hint="small" value={spec.columnDepth} onChange={(v) => upd({ columnDepth: Math.max(0.1, v) })} />
+          <LengthInput label={spec.autoSize ? "Min width" : "Width"} hint="small" value={spec.columnWidth} onChange={(v) => upd({ columnWidth: Math.max(0.1, v) })} />
+          <LengthInput label={spec.autoSize ? "Min depth" : "Depth"} hint="small" value={spec.columnDepth} onChange={(v) => upd({ columnDepth: Math.max(0.1, v) })} />
           <LengthInput label="Max spacing" value={spec.columnSpacing} onChange={(v) => upd({ columnSpacing: Math.max(1, v) })} />
         </div>
         <div className="mt-2 grid grid-cols-2 gap-1.5">
-          <Button variant="primary" onClick={() => autoPlaceColumns([levelId])} title="Pillars at corners, junctions and wall ends, plus extra ones so no gap is over the max spacing">
-            <Wand2 size={14} /> Auto-place
+          <Button variant="primary" onClick={() => autoPlaceColumns([levelId])} title="Reset this floor's pillars: corners, junctions and wall ends, plus extra ones so no gap is over the max spacing">
+            <Wand2 size={14} /> Re-place
           </Button>
-          <Button onClick={() => autoPlaceColumns(project.levels.filter((l) => !/roof/i.test(l.name)).map((l) => l.id))} title="Auto-place on every floor">
+          <Button onClick={() => autoPlaceColumns(project.levels.filter((l) => !/roof/i.test(l.name)).map((l) => l.id))} title="Reset pillars on every floor">
             <Wand2 size={14} /> All floors
           </Button>
           <Button onClick={() => ui.set({ tool: ui.tool === 'column' ? 'select' : 'column', selection: null, view: ui.view === '3d' ? 'split' : ui.view })} className={ui.tool === 'column' ? '!border-cyan-500 !bg-cyan-50 dark:!bg-cyan-950' : ''}>
             <Columns3 size={14} /> Pillar tool (P)
           </Button>
-          <Button variant="ghost" onClick={() => clearAutoColumns(levelId)} title="Remove auto-placed pillars on this level (keeps the ones you placed or moved)">
-            <Trash2 size={14} /> Clear auto
-          </Button>
         </div>
-        <p className="mt-1.5 text-[10.5px] leading-snug text-slate-500">Pillars dodge doors and windows. Drag a pillar to move it, or select it to resize or rotate it. New pillars use the size above.</p>
+        <div className="mt-2">
+          <Toggle label="Automatic pillars (follow the walls)" checked={spec.autoPillars} onChange={setAutoPillars} />
+          <Toggle label="Auto-size pillars & footings from the loads" checked={spec.autoSize} onChange={(v) => upd({ autoSize: v })} />
+        </div>
+        <p className="mt-1.5 text-[10.5px] leading-snug text-slate-500">RC pillars go in automatically at every corner and wall junction, and along walls so no gap is over the max spacing. They dodge doors and windows, sit on pad footings and tie into the ring beam. Drag one to move it, or select it to resize, rotate or delete it; your changes are kept. With auto-size on, each pillar and its footing grow to suit the load on it (the sizes above are the minimums), unless you set that pillar's size yourself.</p>
       </Section>
 
       <Section title="Foundation (below ground)">
         <div className="grid grid-cols-2 gap-2">
           <LengthInput label="Depth below ground" value={spec.foundationDepth} onChange={(v) => upd({ foundationDepth: Math.max(0.3, v) })} />
           <LengthInput label="Plinth top above floor" hint="small" min={-1} value={spec.plinthTop} onChange={(v) => upd({ plinthTop: v })} />
-          <LengthInput label="Pad footing size" value={spec.footingSize} onChange={(v) => upd({ footingSize: Math.max(0.4, v) })} />
-          <LengthInput label="Pad thickness" hint="small" value={spec.footingThickness} onChange={(v) => upd({ footingThickness: Math.max(0.15, v) })} />
-          <LengthInput label="Strip footing width" value={spec.stripWidth} onChange={(v) => upd({ stripWidth: Math.max(0.2, v) })} />
+          <LengthInput label={spec.autoSize ? "Min pad footing size" : "Pad footing size"} value={spec.footingSize} onChange={(v) => upd({ footingSize: Math.max(0.4, v) })} />
+          <LengthInput label={spec.autoSize ? "Min pad thickness" : "Pad thickness"} hint="small" value={spec.footingThickness} onChange={(v) => upd({ footingThickness: Math.max(0.15, v) })} />
+          <LengthInput label={spec.autoSize ? "Min strip footing width" : "Strip footing width"} value={spec.stripWidth} onChange={(v) => upd({ stripWidth: Math.max(0.2, v) })} />
           <LengthInput label="Strip thickness" hint="small" value={spec.stripThickness} onChange={(v) => upd({ stripThickness: Math.max(0.1, v) })} />
           <LengthInput label="Plinth beam width" hint="small" value={spec.plinthWidth} onChange={(v) => upd({ plinthWidth: Math.max(0.1, v) })} />
           <LengthInput label="Plinth beam depth" hint="small" value={spec.plinthDepth} onChange={(v) => upd({ plinthDepth: Math.max(0.1, v) })} />

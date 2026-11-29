@@ -215,8 +215,13 @@ export interface Column {
   rotation: number;
   /** Placed by auto-placement (re-running auto-place replaces these). */
   auto?: boolean;
-  /** Pad footing side length override; ground-level columns only. */
+  /** Pad footing side length; ground-level columns only. Set by auto-sizing unless `footingCustom`. */
   footing?: number;
+  footingThickness?: number;
+  /** The user set this pillar's section by hand, so auto-sizing leaves it alone. */
+  sizeCustom?: boolean;
+  /** The user set this footing by hand, so auto-sizing leaves it alone. */
+  footingCustom?: boolean;
 }
 
 export type RoofType = 'flat' | 'shed' | 'gable' | 'hip';
@@ -273,6 +278,14 @@ export interface StructureSpec {
   concreteGrade: number;
   /** Floor live load, kPa. */
   liveLoad: number;
+  /** Keep RC pillars at corners, junctions and intervals in step with the walls. */
+  autoPillars: boolean;
+  /** Size footings, strip footings and automatic pillars from the loads (the sizes above act as minimums). */
+  autoSize: boolean;
+  /** Strip footing width worked out by auto-sizing (0 = none yet). */
+  autoStripWidth: number;
+  /** Spots where the user deleted an automatic pillar, so it is not put back. */
+  pillarExclusions: { levelId: string; x: number; y: number }[];
 }
 
 export interface Project {

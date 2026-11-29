@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import type { Project } from '../core/types';
-import { emptyProject, normalizeProject } from '../core/factory';
+import { emptyProject, normalizeProject as baseNormalize } from '../core/factory';
+import { pillarSignature, syncAutoColumns } from '../structure/sync';
+
+/** Normalizes a loaded project and fills in automatic pillars (older plans had none). */
+function normalizeProject(raw: unknown): Project {
+  const p = baseNormalize(raw);
+  syncAutoColumns(p);
+  return p;
+}
 
 const AUTOSAVE_KEY = 'fps.project.v1';
 const HISTORY_LIMIT = 150;
@@ -40,6 +48,8 @@ export const useProject = create<ProjectState>((set, get) => ({
     const cur = get().project;
     const draft = structuredClone(cur);
     fn(draft);
+    if (draft.structure.autoPillars && pillarSignature(draft) !== pillarSignature(cur))
+      syncAutoColumns(draft, [cur.structure.columnWidth, cur.structure.columnDepth]);
     if (record) {
       set({ project: draft, past: [...get().past.slice(-HISTORY_LIMIT + 1), cur], future: [] });
     } else set({ project: draft });

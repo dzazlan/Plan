@@ -9,7 +9,8 @@ import { generatorFor, paramReader } from '../furniture/registry';
 import { placementDefaults } from '../furniture/placement';
 import { favoriteById } from './favorites';
 import type { RoofType } from '../core/types';
-import { autoColumns, buildingOutline } from '../structure/graph';
+import { buildingOutline } from '../structure/graph';
+import { syncAutoColumns } from '../structure/sync';
 import { makeRoof } from '../structure/spec';
 
 export function activeLevelId(): string {
@@ -56,9 +57,12 @@ function removeFrom(p: Project, sel: Selection) {
     case 'mep':
       p.mep = p.mep.filter((r) => r.id !== sel.id);
       break;
-    case 'column':
+    case 'column': {
+      const c = p.columns.find((r) => r.id === sel.id);
+      if (c?.auto) p.structure.pillarExclusions.push({ levelId: c.levelId, x: c.x, y: c.y });
       p.columns = p.columns.filter((r) => r.id !== sel.id);
       break;
+    }
     case 'roof':
       p.roofs = p.roofs.filter((r) => r.id !== sel.id);
       break;
@@ -320,25 +324,25 @@ export function setItemParam(id: string, key: string, value: number | string | b
 // ---------------------------------------------------------------------------
 // Structure: pillars and roofs
 
-/** Replaces the auto-placed pillars on the given levels (manual pillars are kept). */
+/** Re-runs automatic placement on the given levels, bringing back any auto pillars that were deleted. */
 export function autoPlaceColumns(levelIds: string[]) {
-  const p = getProject();
-  const s = p.structure;
-  let count = 0;
+  const ids = new Set(levelIds);
   mutate((d) => {
-    for (const id of levelIds) {
-      const manual = d.columns.filter((c) => c.levelId === id && !c.auto);
-      const fresh = autoColumns(d, id, { width: s.columnWidth, depth: s.columnDepth }, s.columnSpacing).filter((c) => !manual.some((m) => dist(m, c) < Math.max(s.columnWidth, s.columnDepth) * 1.5));
-      d.columns = d.columns.filter((c) => c.levelId !== id || !c.auto).concat(fresh);
-      count += fresh.length;
-    }
+    d.structure.autoPillars = true;
+    d.structure.pillarExclusions = d.structure.pillarExclusions.filter((e) => !ids.has(e.levelId));
+    d.columns = d.columns.filter((c) => !ids.has(c.levelId) || !c.auto);
+    syncAutoColumns(d);
   });
-  useUI.getState().notify(count ? `Placed ${count} pillars` : 'Draw walls first, then auto-place pillars');
+  const n = getProject().columns.filter((c) => ids.has(c.levelId)).length;
+  useUI.getState().notify(n ? `${n} pillars placed` : 'Draw walls first, then pillars are placed automatically');
 }
 
-export function clearAutoColumns(levelId: string) {
+/** Turns automatic pillars on or off. Off removes the automatic ones and keeps those you placed or moved. */
+export function setAutoPillars(on: boolean) {
   mutate((d) => {
-    d.columns = d.columns.filter((c) => c.levelId !== levelId || !c.auto);
+    d.structure.autoPillars = on;
+    if (on) syncAutoColumns(d);
+    else d.columns = d.columns.filter((c) => !c.auto);
   });
 }
 
