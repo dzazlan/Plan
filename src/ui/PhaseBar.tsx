@@ -1,7 +1,7 @@
 import { useUI } from '../store/uiStore';
 import { PHASES } from '../structure/elements';
 
-/** Construction-phase stepper: Foundation → Pillars → Walls → Roof → Finished. */
+/** Construction-phase stepper: Foundation → Pillars → Walls → Roof → Ceiling → Finished. */
 export default function PhaseBar({ className = '' }: { className?: string }) {
   const phase = useUI((s) => s.phase);
   const set = useUI((s) => s.set);

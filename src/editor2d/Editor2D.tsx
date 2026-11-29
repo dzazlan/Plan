@@ -33,6 +33,7 @@ import {
   WallShape,
 } from './layers';
 import { itemSymbols } from './symbols';
+import { CeilingLayer } from './ceilingLayer';
 import { ColumnShape, FoundationLayer, RoofShape, WarningMarkers, phaseGhostsWalls } from './structureLayer';
 import { makeColumn } from '../structure/spec';
 import { useAnalysis } from '../structure/liveAnalysis';
@@ -1093,6 +1094,7 @@ export default function Editor2D() {
                   clearance={settings.showClearance}
                 />
               ))}
+            {phase === 'ceiling' && <CeilingLayer project={project} levelId={levelId} scale={s} units={units} />}
             {(phase === 'roof' || phase === 'all') &&
               roofs.map((r) => <RoofShape key={r.id} project={project} roof={r} scale={s} units={units} selected={selection?.kind === 'roof' && selection.id === r.id} onDown={onRoofDown(r)} emphasis={phase === 'roof' || structureTab} />)}
             {analysis && <WarningMarkers warnings={analysis.warnings} levelId={levelId} scale={s} />}

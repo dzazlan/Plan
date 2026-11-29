@@ -12,6 +12,8 @@ import { PLANTS, PLANTS_BY_ID, catalogEntry } from '../core/catalog';
 import { dist, polygonArea, polygonPerimeter, wallLength, norm, sub, add, scale as sc } from '../core/geometry';
 import { formatArea, formatLength } from '../core/units';
 import { ItemInspector } from './ItemInspector';
+import { CeilingFields } from './CeilingFields';
+import { FINISHES, isStockCeilingColor, roomCeiling } from '../ceiling/ceiling';
 import { MEP_KINDS, MEP_ORDER, runLength } from '../mep/mep';
 import { ColorInput, Field, LengthInput, NumberInput, Select, TextInput, Toggle } from './common';
 
@@ -163,7 +165,31 @@ export default function Inspector() {
         />
         <ColorInput label="Floor tint" value={r.floorColor} onChange={(c) => upd((x) => (x.floorColor = c))} />
         <Toggle label="Ceiling" checked={r.showCeiling} onChange={(v) => upd((x) => (x.showCeiling = v))} />
-        {r.showCeiling && <ColorInput label="Ceiling colour" value={r.ceilingColor} onChange={(c) => upd((x) => (x.ceilingColor = c))} />}
+        {r.showCeiling && (
+          <>
+            <ColorInput label="Ceiling colour" value={r.ceilingColor} onChange={(c) => upd((x) => (x.ceilingColor = c))} />
+            <div className="flex items-center justify-between pt-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <span>Ceiling grid</span>
+              {r.ceiling ? (
+                <button className="text-[10.5px] font-medium normal-case tracking-normal text-cyan-700 hover:underline dark:text-cyan-400" onClick={() => upd((x) => delete x.ceiling)}>
+                  Use floor settings
+                </button>
+              ) : (
+                <span className="text-[10.5px] font-normal normal-case tracking-normal text-slate-400">same as the floor</span>
+              )}
+            </div>
+            <CeilingFields
+              spec={roomCeiling(project, r)}
+              levelHeight={project.levels.find((l) => l.id === r.levelId)?.height ?? 3}
+              onChange={(patch) =>
+                upd((x) => {
+                  x.ceiling = { ...(x.ceiling ?? {}), ...patch };
+                  if (patch.finish && isStockCeilingColor(x.ceilingColor)) x.ceilingColor = FINISHES[patch.finish].color;
+                })
+              }
+            />
+          </>
+        )}
       </>
     );
   } else if (sel.kind === 'item') {

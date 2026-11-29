@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { AlertTriangle, Columns3, Home, Info, Sparkles, Wand2 } from 'lucide-react';
+import { AlertTriangle, Columns3, Grid3x3, Home, Info, Sparkles, Wand2 } from 'lucide-react';
 import { useProject, mutate } from '../../store/projectStore';
 import { useSettings, useUI } from '../../store/uiStore';
 import { autoPlaceColumns, roofFromWalls, setAutoPillars, useActiveLevelId } from '../../store/actions';
@@ -10,6 +10,8 @@ import { PHASES } from '../../structure/elements';
 import { ROOF_TYPES } from '../../structure/spec';
 import { analyzeStructure, applySuggestions } from '../../structure/analysis';
 import { useAnalysis } from '../../structure/liveAnalysis';
+import { CeilingFields } from '../CeilingFields';
+import { FINISHES, ceilingRooms, isStockCeilingColor, levelCeiling } from '../../ceiling/ceiling';
 
 const SOILS: { value: string; label: string; kpa: number }[] = [
   { value: '75', label: 'Loose / filled coral sand (75 kPa)', kpa: 75 },
@@ -35,6 +37,8 @@ export default function StructurePanel() {
       Object.assign(p.structure, patch);
     });
   const size = (s: [number, number]) => `${fmt(s[0])} × ${fmt(s[1])}`;
+  const ceilRooms = ceilingRooms(project, levelId);
+  const overridden = project.rooms.filter((r) => r.levelId === levelId && r.ceiling).length;
   const levelsTop = [...project.levels].sort((a, b) => a.elevation - b.elevation);
 
   return (
@@ -168,6 +172,41 @@ export default function StructurePanel() {
           )}
         </div>
         <p className="mt-1.5 text-[10.5px] leading-snug text-slate-500">The roof follows the outline of this level's walls, including L, T and U shapes. Gable ends go on the short end of each wing. Drag the corner handles to adjust the outline.</p>
+      </Section>
+
+      <Section title={`Ceiling · ${level.name}`} right={<span className="text-[10px] text-slate-400">{ceilRooms.length} room{ceilRooms.length === 1 ? '' : 's'}</span>}>
+        <CeilingFields
+          spec={levelCeiling(level)}
+          levelHeight={level.height}
+          onChange={(patch) =>
+            mutate((p) => {
+              const l = p.levels.find((x) => x.id === levelId);
+              if (!l) return;
+              l.ceiling = { ...(l.ceiling ?? {}), ...patch };
+              if (patch.finish)
+                for (const r of p.rooms) if (r.levelId === levelId && !r.ceiling?.finish && isStockCeilingColor(r.ceilingColor)) r.ceilingColor = FINISHES[patch.finish].color;
+            })
+          }
+        />
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <Button variant="primary" onClick={() => ui.set({ phase: 'ceiling' })}>
+            <Grid3x3 size={14} /> Show ceiling stage
+          </Button>
+          <Button
+            disabled={!overridden}
+            title="Clear the ceiling settings set on single rooms, so every room on this floor follows the settings above"
+            onClick={() =>
+              mutate((p) => {
+                for (const r of p.rooms) if (r.levelId === levelId) delete r.ceiling;
+              })
+            }
+          >
+            Apply to all rooms{overridden ? ` (${overridden})` : ''}
+          </Button>
+        </div>
+        <p className="mt-1.5 text-[10.5px] leading-snug text-slate-500">
+          A pine grid is fixed at ceiling height: main joists bear on the walls or hang from the roof, cross battens go between them, and a batten runs round the walls. PVC panels, or gypsum board screwed on with the joints taped and plastered, finish it underneath. Treat the timber against termites. Select a room to give it its own height, finish, colour or grid; switch a room's ceiling off for open verandahs.
+        </p>
       </Section>
 
       <Section title="Structural check" right={<span className="text-[10px] text-slate-400">{analysis.storeys} storey{analysis.storeys === 1 ? '' : 's'}</span>}>

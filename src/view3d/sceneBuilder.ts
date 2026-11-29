@@ -13,6 +13,8 @@ import { generatedLight } from '../furniture/build';
 import type { LightSpec } from '../furniture/types';
 import { buildRoof, buildStructure } from './builders/structure';
 import { phaseIndex, type Phase } from '../structure/elements';
+import { ceilingGrid, ceilingHeight, ceilingRooms, roomCeiling } from '../ceiling/ceiling';
+import { buildCeilingGrid } from './builders/ceiling';
 
 /**
  * Keeps 3D objects for unchanged entities between rebuilds. Keys are derived from the
@@ -144,7 +146,8 @@ export function buildBuilding(project: Project, cache: SceneCache, opts: BuildOp
   const visible = new Set(levels.filter((l) => opts.visibleLevels.has(l.id) && l.visible).map((l) => l.id));
   const structKey = `struct|${phase}|${[...visible].join(',')}|${JSON.stringify(project.structure)}|${JSON.stringify(project.columns)}|${JSON.stringify(project.levels)}|${JSON.stringify(project.walls.map((w) => [w.id, w.levelId, w.a, w.b, w.bulge, w.thickness, w.height, w.heightEnd, w.material]))}|${JSON.stringify(project.openings)}`;
   if (project.columns.length || project.walls.length) root.add(cache.get(structKey, () => buildStructure(project, { phase, visibleLevels: visible })));
-  if (opts.showRoofs !== false && phaseIndex(phase) >= phaseIndex('roof')) {
+  // Roofs are left off in the ceiling stage so the timber grid can be seen from above.
+  if (opts.showRoofs !== false && phaseIndex(phase) >= phaseIndex('roof') && phase !== 'ceiling') {
     for (const r of project.roofs) {
       if (!visible.has(r.levelId)) continue;
       const wallsKey = JSON.stringify(project.walls.filter((w) => w.levelId === r.levelId).map((w) => [w.height, w.heightEnd, w.material]));
@@ -192,11 +195,18 @@ function buildLevel(project: Project, level: Level, upper: boolean, cache: Scene
       return m;
     }));
     if (opts.showCeilings && r.showCeiling && finished) {
-      g.add(cache.get(`ceil|${JSON.stringify(r)}|${level.height}`, () => {
+      const h = Math.min(ceilingHeight(roomCeiling(project, r), level), level.height);
+      g.add(cache.get(`ceil|${JSON.stringify(r)}|${h}`, () => {
         const m = buildCeiling(r);
-        m.position.y = level.height - 0.005;
+        m.position.y = h - 0.005;
         return m;
       }));
+    }
+  }
+  if (opts.phase === 'ceiling') {
+    for (const r of ceilingRooms(project, level.id)) {
+      const spec = roomCeiling(project, r);
+      g.add(cache.get(`ceilgrid|${JSON.stringify(r)}|${JSON.stringify(spec)}|${level.height}`, () => buildCeilingGrid(ceilingGrid(project, r), level)));
     }
   }
   if (!finished) return g;

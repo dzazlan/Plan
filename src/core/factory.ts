@@ -2,6 +2,7 @@ import { uid } from './geometry';
 import { catalogEntry } from './catalog';
 import type { Item, Level, Opening, OpeningKind, Project, Room, Vec2, Wall } from './types';
 import { WALL_MATERIALS } from './materials';
+import { normalizeCeilingPartial } from '../ceiling/ceiling';
 import { DEFAULT_STRUCTURE, normalizeColumns, normalizeRoofs, normalizeStructure } from '../structure/spec';
 
 export const OPENING_DEFAULTS: Record<OpeningKind, { name: string; width: number; height: number; sill: number }> = {
@@ -117,10 +118,10 @@ export function normalizeProject(raw: unknown): Project {
   return {
     version: 1,
     name: typeof p.name === 'string' ? p.name : base.name,
-    levels: levels.map((l) => ({ ...makeLevel('Level', 0), ...l })),
+    levels: levels.map((l) => ({ ...makeLevel('Level', 0), ...l, ceiling: normalizeCeilingPartial(l.ceiling) })),
     walls: (p.walls ?? []).map((w) => ({ ...makeWall(w.levelId, w.a, w.b), ...w, heightEnd: w.heightEnd ?? w.height ?? 3, bulge: w.bulge ?? 0 })),
     openings: (p.openings ?? []).map((o) => ({ ...makeOpening(o.wallId, o.kind ?? 'door-single', o.t ?? 0.5), ...o })),
-    rooms: (p.rooms ?? []).map((r) => ({ ...makeRoom(r.levelId, r.points ?? []), ...r })),
+    rooms: (p.rooms ?? []).map((r) => ({ ...makeRoom(r.levelId, r.points ?? []), ...r, ceiling: normalizeCeilingPartial(r.ceiling) })),
     items: (p.items ?? []).map((i) => ({ ...makeItem(i.levelId, i.catalogId, i.x, i.y), ...i })),
     plants: p.plants ?? [],
     terrain: p.terrain ?? [],

@@ -6,6 +6,7 @@ import { MEP_KINDS, mepTakeoff, type MepTakeoff } from '../mep/mep';
 import { ELEMENT_NAMES, memberLength, memberVolume, structuralMembers, type ElementKind } from '../structure/elements';
 import { roofBase, roofModel, roofStats } from '../structure/roof';
 import { isDoor } from '../core/factory';
+import { PIECE_LENGTH, TIMBER, TIMBER_SIZES, ceilingTakeoff, type CeilingTakeoff } from '../ceiling/ceiling';
 
 export interface QuantityLine {
   priceId: string;
@@ -27,6 +28,7 @@ export interface Takeoff {
   work: { blockM2: number; plasterM2: number; concreteM3: number; tileM2: number; paintM2: number; ceilingM2: number; openings: number };
   mep: MepTakeoff;
   structure: StructureTakeoff;
+  ceiling: CeilingTakeoff;
 }
 
 export interface StructureTakeoff {
@@ -186,11 +188,36 @@ export function computeTakeoff(p: Project): Takeoff {
       tileM2 += a;
       add('tile-adhesive', a / 4, 'floor tiles');
     } else if (r.floor.startsWith('wood') || r.floor === 'deck') add('timber-floor', a * WASTE, 'timber floors');
-    if (r.showCeiling) {
-      ceilingArea += a;
-      add('gypsum-board', (a / 2.88) * WASTE, 'gypsum ceilings');
-      paintInt += a;
-    }
+  }
+
+  // Ceilings: pine grid with PVC, gypsum or plywood under it
+  const ceiling = ceilingTakeoff(p);
+  ceilingArea = ceiling.area;
+  for (const s of TIMBER_SIZES) {
+    const m = ceiling.timber[s];
+    if (m > 0) add(TIMBER[s].priceId, (m * 1.1) / PIECE_LENGTH, 'ceiling joists, battens & wall battens (+10% offcuts)');
+  }
+  const timberM = TIMBER_SIZES.reduce((t, s) => t + ceiling.timber[s], 0);
+  add('timber-treatment', timberM * 0.045, 'ceiling timber, 2 coats');
+  add('ceiling-hanger', ceiling.hangers, 'joists hung from the roof');
+  add('ceiling-fixings', ceiling.area, 'ceiling grid & boards');
+  const gyp = ceiling.areaByFinish.gypsum;
+  if (gyp > 0) {
+    add('gypsum-board', (gyp / 2.88) * WASTE, 'gypsum ceilings');
+    add('drywall-screw', (gyp * 16) / 1000, 'gypsum ceilings');
+    add('joint-tape', (gyp * 1.5) / 75, 'gypsum ceiling joints');
+    add('joint-compound', (gyp * 0.5) / 20, 'gypsum ceiling joints & screw heads');
+    add('gypsum-cornice', ceiling.perimeterByFinish.gypsum * 1.05, 'gypsum ceilings');
+    paintInt += gyp;
+  }
+  if (ceiling.areaByFinish.pvc > 0) {
+    add('pvc-panel', ceiling.areaByFinish.pvc * 1.1, 'PVC ceilings (+10% cuts)');
+    add('pvc-trim', ceiling.perimeterByFinish.pvc * 1.05, 'PVC ceilings');
+  }
+  if (ceiling.areaByFinish.plywood > 0) {
+    add('plywood-ceiling', (ceiling.areaByFinish.plywood / 2.97) * WASTE, 'plywood ceilings');
+    add('timber-beading', ceiling.perimeterByFinish.plywood * 1.05, 'plywood ceilings');
+    paintInt += ceiling.areaByFinish.plywood;
   }
 
   // Roof covering over the highest occupied level when there is no explicit roof level
@@ -309,6 +336,7 @@ export function computeTakeoff(p: Project): Takeoff {
     work: { blockM2, plasterM2: plasterFaces, concreteM3, tileM2, paintM2: paintInt + paintExt, ceilingM2: ceilingArea, openings: p.openings.length },
     mep,
     structure: st,
+    ceiling,
     floorArea,
     roomAreas,
     wallLength: wallLen,
