@@ -3,7 +3,7 @@ import type { Item, Level, MepKind, MepRun, Project } from '../core/types';
 import { MEP_KINDS } from '../mep/mep';
 import { Kit } from '../furniture/kit';
 import { isJoined } from '../core/wallUtils';
-import { buildCeiling, buildFloor, buildOpening, buildWallGeometry, wallMaterialFor } from './builders/walls';
+import { buildFloor, buildOpening, buildWallGeometry, wallMaterialFor } from './builders/walls';
 import { buildFurniture } from './builders/furniture';
 import { CUSTOM_MODEL_ID, catalogEntry } from '../core/catalog';
 import { disposeObject, solid } from './materials3d';
@@ -14,7 +14,7 @@ import type { LightSpec } from '../furniture/types';
 import { buildRoof, buildStructure } from './builders/structure';
 import { phaseIndex, type Phase } from '../structure/elements';
 import { ceilingGrid, ceilingHeight, ceilingRooms, roomCeiling } from '../ceiling/ceiling';
-import { buildCeilingGrid } from './builders/ceiling';
+import { buildCeilingBoard, buildCeilingGrid } from './builders/ceiling';
 
 /**
  * Keeps 3D objects for unchanged entities between rebuilds. Keys are derived from the
@@ -195,9 +195,10 @@ function buildLevel(project: Project, level: Level, upper: boolean, cache: Scene
       return m;
     }));
     if (opts.showCeilings && r.showCeiling && finished) {
-      const h = Math.min(ceilingHeight(roomCeiling(project, r), level), level.height);
-      g.add(cache.get(`ceil|${JSON.stringify(r)}|${h}`, () => {
-        const m = buildCeiling(r);
+      const spec = roomCeiling(project, r);
+      const h = Math.min(ceilingHeight(spec, level), level.height);
+      g.add(cache.get(`ceil|${JSON.stringify(r)}|${JSON.stringify(spec)}|${h}`, () => {
+        const m = buildCeilingBoard(ceilingGrid(project, r));
         m.position.y = h - 0.005;
         return m;
       }));

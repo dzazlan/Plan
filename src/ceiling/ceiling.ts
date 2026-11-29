@@ -192,6 +192,15 @@ export function ceilingGrid(p: Project, room: Room): CeilingGrid {
   return { room, spec, height: ceilingHeight(spec, level), dir, joists, battens, perimeter, hangers, joistSpan, longestJoist, area: Math.abs(polygonArea(pts)), perimeterLength, timber };
 }
 
+/** Visible joints on the underside: PVC panel edges (about 10″ wide, running across the joists) or plywood sheet edges. Plastered gypsum shows none. */
+export function panelJoints(g: CeilingGrid): Seg[] {
+  const pts = g.room.points;
+  const across: 'x' | 'y' = g.dir === 'x' ? 'y' : 'x';
+  if (g.spec.finish === 'pvc') return lines(pts, across, 10 * INCH);
+  if (g.spec.finish === 'plywood') return [...lines(pts, across, 4 * FOOT), ...lines(pts, g.dir, 8 * FOOT)];
+  return [];
+}
+
 const isRoofLevel = (l: Level | undefined) => !!l && /roof/i.test(l.name);
 
 /** Rooms that get a ceiling (not on a roof terrace level, and with the ceiling switched on). */
