@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Check, Crosshair, LocateFixed, PencilRuler, Undo2, X } from 'lucide-react';
+import { Check, Crosshair, Layers, LocateFixed, PencilRuler, Undo2, X } from 'lucide-react';
+import { useOsm } from './osmData';
+import type { OsmClass, OsmFeature } from './osmConvert';
 import { useProject, mutate } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
 import { planToLatLng, latLngToPlan } from './geo';
@@ -55,6 +57,28 @@ export function esriMaxZoomAt(lat: number, lng: number): Promise<number> {
 
 const esriLayer = (nativeZoom: number) => L.tileLayer(ESRI, { maxZoom: 21, maxNativeZoom: nativeZoom, attribution: ESRI_ATTR });
 
+const OSM_STYLE: Record<OsmClass, L.PathOptions> = {
+  building: { color: '#fb923c', weight: 1.5, fillColor: '#fb923c', fillOpacity: 0.25 },
+  plot: { color: '#facc15', weight: 1.5, dashArray: '4 3', fillOpacity: 0.05 },
+  road: { color: '#f8fafc', weight: 3, opacity: 0.9 },
+  path: { color: '#e2e8f0', weight: 1.5, dashArray: '3 3', opacity: 0.9 },
+  coastline: { color: '#22d3ee', weight: 2 },
+  water: { color: '#38bdf8', weight: 1, fillColor: '#38bdf8', fillOpacity: 0.3 },
+  reef: { color: '#67e8f9', weight: 1, dashArray: '2 4', fillOpacity: 0.08 },
+  beach: { color: '#fde68a', weight: 1, fillColor: '#fde68a', fillOpacity: 0.25 },
+  trees: { color: '#4ade80', weight: 1, fillColor: '#22c55e', fillOpacity: 0.25 },
+  grass: { color: '#a3e635', weight: 1, fillColor: '#a3e635', fillOpacity: 0.2 },
+  landuse: { color: '#c4b5fd', weight: 1, fillOpacity: 0.06 },
+  barrier: { color: '#f472b6', weight: 1.5 },
+  poi: { color: '#f43f5e', weight: 2 },
+  place: { color: '#ffffff', weight: 1 },
+  other: { color: '#94a3b8', weight: 1 },
+};
+
+function featureLabel(f: OsmFeature) {
+  return `<b>${f.name ? f.name.replace(/</g, '&lt;') : f.cls}</b>${f.info ? `<br><span style="color:#64748b">${f.info.replace(/</g, '&lt;')}</span>` : ''}`;
+}
+
 async function googleSession(key: string): Promise<string> {
   const res = await fetch(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(key)}`, {
     method: 'POST',
@@ -72,6 +96,10 @@ export default function MapView() {
   const base = useRef<L.TileLayer | null>(null);
   const overlay = useRef<L.LayerGroup | null>(null);
   const draftLayer = useRef<L.LayerGroup | null>(null);
+  const osmLayer = useRef<L.LayerGroup | null>(null);
+  const osmRenderer = useRef<L.Canvas | null>(null);
+  const snapPoints = useRef<[number, number][]>([]);
+  const osm = useOsm();
   const project = useProject((s) => s.project);
   const settings = useSettings();
   const notify = useUI((s) => s.notify);
@@ -89,10 +117,24 @@ export default function MapView() {
     map.current = m;
     overlay.current = L.layerGroup().addTo(m);
     draftLayer.current = L.layerGroup().addTo(m);
+    osmRenderer.current = L.canvas({ padding: 0.5 });
+    osmLayer.current = L.layerGroup().addTo(m);
     L.tileLayer(ESRI_LABELS, { maxZoom: 21, maxNativeZoom: 19, opacity: 0.85 }).addTo(m).setZIndex(5);
     m.on('click', (e: L.LeafletMouseEvent) => {
       if (!drawingRef.current) return;
-      setDraft((d) => [...d, latLngToPlan(e.latlng.lat, e.latlng.lng, siteRef.current)]);
+      let ll: [number, number] = [e.latlng.lat, e.latlng.lng];
+      // snap to the nearest mapped corner within 12 px
+      const cp = m.latLngToContainerPoint(e.latlng);
+      let best = 144;
+      for (const p of snapPoints.current) {
+        const q = m.latLngToContainerPoint(p);
+        const d2 = (q.x - cp.x) ** 2 + (q.y - cp.y) ** 2;
+        if (d2 < best) {
+          best = d2;
+          ll = p;
+        }
+      }
+      setDraft((d) => [...d, latLngToPlan(ll[0], ll[1], siteRef.current)]);
     });
     const ro = new ResizeObserver(() => m.invalidateSize());
     ro.observe(el.current);
@@ -221,6 +263,62 @@ export default function MapView() {
     });
   }, [project.walls, project.rooms, project.site, project.levels, settings.units]);
 
+  // OpenStreetMap data layer
+  useEffect(() => {
+    void osm.init();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const g = osmLayer.current;
+    const m = map.current;
+    if (!g || !m) return;
+    g.clearLayers();
+    snapPoints.current = [];
+    const OSM_ATTR = 'Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors';
+    m.attributionControl.removeAttribution(OSM_ATTR);
+    if (!osm.visible) return;
+    m.attributionControl.addAttribution(OSM_ATTR);
+    const seen = new Set<string>();
+    const renderer = osmRenderer.current ?? undefined;
+    const snaps: [number, number][] = [];
+    for (const ds of osm.datasets)
+      for (const f of ds.features) {
+        if (seen.has(f.id)) continue;
+        seen.add(f.id);
+        const style = { ...OSM_STYLE[f.cls], renderer };
+        if (f.g.length === 1) {
+          if (f.cls === 'place' && f.name)
+            L.marker(f.g[0], { icon: L.divIcon({ className: 'fps-map-dim', html: `<span>${f.name.replace(/</g, '&lt;')}</span>`, iconSize: [0, 0] }), interactive: false }).addTo(g);
+          else if (f.cls !== 'place') L.circleMarker(f.g[0], { ...style, radius: f.cls === 'trees' ? 2 : 3, fillOpacity: 0.8 }).bindTooltip(featureLabel(f)).addTo(g);
+          continue;
+        }
+        if (f.cls === 'building' || f.cls === 'plot' || f.cls === 'barrier' || f.cls === 'landuse') for (const p of f.g) snaps.push(p);
+        if (f.area) {
+          const poly = L.polygon(f.g, style).addTo(g);
+          poly.on('click', (e: L.LeafletMouseEvent) => {
+            if (drawingRef.current) return;
+            L.DomEvent.stopPropagation(e);
+            const box = document.createElement('div');
+            box.innerHTML = featureLabel(f);
+            const btn = document.createElement('button');
+            btn.textContent = 'Use as plot boundary';
+            btn.style.cssText = 'display:block;margin-top:6px;padding:3px 8px;border-radius:6px;background:#059669;color:#fff;font-weight:600';
+            btn.onclick = () => {
+              const pts = f.g.slice(0, -1).map((p) => latLngToPlan(p[0], p[1], siteRef.current));
+              mutate((d) => {
+                d.site.plot = pts;
+              });
+              m.closePopup();
+              notify('Plot boundary set from the mapped outline. Drag its corners to adjust.');
+            };
+            box.appendChild(btn);
+            L.popup().setLatLng(e.latlng).setContent(box).openOn(m);
+          });
+        } else L.polyline(f.g, { ...style, interactive: false }).addTo(g);
+      }
+    snapPoints.current = snaps;
+  }, [osm.visible, osm.datasets, notify]);
+
   // draft plot
   useEffect(() => {
     const g = draftLayer.current;
@@ -290,6 +388,16 @@ export default function MapView() {
           }}
         >
           <LocateFixed size={15} />
+        </button>
+        <button
+          className={`flex items-center gap-1 rounded-lg px-2 py-1.5 ${osm.visible ? 'bg-cyan-600 text-white hover:bg-cyan-700' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700'}`}
+          title="Show OpenStreetMap buildings, roads, coastline and trees. Corners snap while tracing; click an outline to use it as the plot."
+          onClick={() => {
+            osm.setVisible(!osm.visible);
+            if (!osm.visible && osm.loaded && !osm.datasets.length) notify('No map data for this area yet. Download it from the Map panel.');
+          }}
+        >
+          <Layers size={15} /> Map data
         </button>
       </div>
       {area > 0 && (

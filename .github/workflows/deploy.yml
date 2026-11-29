@@ -21,9 +21,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
+      - name: Download OpenStreetMap data for the bundled map layer
+        run: node --experimental-strip-types scripts/fetch-osm.mjs funadhoo 6.148274031287604 73.2899202314773 5000 "Funadhoo area (5 km)"
+        continue-on-error: true
+        timeout-minutes: 6
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
