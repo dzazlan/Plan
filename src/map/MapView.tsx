@@ -12,6 +12,49 @@ import type { Vec2 } from '../core/types';
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const ESRI_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
+const ESRI_TILEMAP = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tilemap';
+const ESRI_ATTR = 'Imagery © Esri, Maxar, Earthstar Geographics';
+
+function tileXY(lat: number, lng: number, z: number) {
+  const n = 2 ** z;
+  const r = (lat * Math.PI) / 180;
+  return { x: Math.floor(((lng + 180) / 360) * n), y: Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n) };
+}
+
+const zoomCache = new Map<string, Promise<number>>();
+/**
+ * Highest zoom level at which Esri actually has imagery at this spot. Past that level Esri serves a grey
+ * "Map data not yet available" tile, so we stop requesting native tiles there and stretch the last real ones.
+ */
+export function esriMaxZoomAt(lat: number, lng: number): Promise<number> {
+  const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+  const hit = zoomCache.get(key);
+  if (hit) return hit;
+  const levels = [19, 18, 17, 16, 15, 14, 13];
+  const probe = Promise.all(
+    levels.map(async (z) => {
+      const { x, y } = tileXY(lat, lng, z);
+      try {
+        const res = await fetch(`${ESRI_TILEMAP}/${z}/${y}/${x}/1/1`);
+        if (!res.ok) return null;
+        const j = (await res.json()) as { data?: number[] };
+        return j.data?.[0] === 1;
+      } catch {
+        return null;
+      }
+    }),
+  ).then((ok) => {
+    if (ok.every((v) => v === null)) throw new Error('tilemap unreachable');
+    const i = ok.findIndex((v) => v === true);
+    return i < 0 ? 13 : levels[i];
+  });
+  probe.catch(() => zoomCache.delete(key));
+  zoomCache.set(key, probe);
+  return probe;
+}
+
+const esriLayer = (nativeZoom: number) => L.tileLayer(ESRI, { maxZoom: 21, maxNativeZoom: nativeZoom, attribution: ESRI_ATTR });
+
 async function googleSession(key: string): Promise<string> {
   const res = await fetch(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(key)}`, {
     method: 'POST',
@@ -66,12 +109,24 @@ export default function MapView() {
     const m = map.current;
     if (!m) return;
     let cancelled = false;
+    let esriZoom = -1;
     const apply = (layer: L.TileLayer) => {
       if (cancelled) return;
       base.current?.remove();
       base.current = layer.addTo(m);
       layer.setZIndex(1);
     };
+    const useEsri = () => {
+      const c = m.getCenter();
+      esriMaxZoomAt(c.lat, c.lng)
+        .catch(() => 19)
+        .then((z) => {
+          if (cancelled || z === esriZoom) return;
+          esriZoom = z;
+          apply(esriLayer(z));
+        });
+    };
+    let onMove: (() => void) | null = null;
     if (settings.mapProvider === 'google' && settings.googleKey) {
       googleSession(settings.googleKey)
         .then((session) =>
@@ -85,13 +140,31 @@ export default function MapView() {
         )
         .catch((e) => {
           notify(`Google tiles unavailable (${(e as Error).message}); using Esri imagery`);
-          apply(L.tileLayer(ESRI, { maxZoom: 21, maxNativeZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }));
+          useEsri();
+          onMove = useEsri;
+          m.on('moveend', onMove);
         });
-    } else apply(L.tileLayer(ESRI, { maxZoom: 21, maxNativeZoom: 19, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics' }));
+    } else {
+      useEsri();
+      onMove = useEsri;
+      m.on('moveend', onMove);
+    }
     return () => {
       cancelled = true;
+      if (onMove) m.off('moveend', onMove);
     };
   }, [settings.mapProvider, settings.googleKey, notify]);
+
+  // follow big jumps of the site location (e.g. a pasted map link)
+  const lastCentre = useRef<[number, number]>([project.site.lat, project.site.lng]);
+  useEffect(() => {
+    const m = map.current;
+    const [la, lo] = lastCentre.current;
+    lastCentre.current = [project.site.lat, project.site.lng];
+    if (!m) return;
+    const far = Math.abs(project.site.lat - la) > 0.005 || Math.abs(project.site.lng - lo) > 0.005;
+    if (far) m.setView([project.site.lat, project.site.lng], Math.max(m.getZoom(), 18));
+  }, [project.site.lat, project.site.lng]);
 
   // plan overlay
   useEffect(() => {
