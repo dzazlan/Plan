@@ -31,12 +31,24 @@ type MouseHandler = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void
 
 // ---------------------------------------------------------------------------
 
-export function GridShape({ width, height, view, gridSize, dark }: { width: number; height: number; view: { x: number; y: number; scale: number }; gridSize: number; dark: boolean }) {
+/** Current 2D view rotation in degrees (clockwise), so text can stay upright on screen. Set by the editor each render. */
+export const viewRot = { deg: 0 };
+
+/** Turns a text angle (degrees, world) so it never reads upside down on the rotated screen. */
+export function uprightAngle(ang: number): number {
+  let a = ang;
+  const sc = ((((a + viewRot.deg) % 360) + 540) % 360) - 180;
+  if (sc > 90.01 || sc < -89.99) a += 180;
+  return a;
+}
+
+export function GridShape({ width, height, view, gridSize, dark }: { width: number; height: number; view: { x: number; y: number; scale: number; rot?: number }; gridSize: number; dark: boolean }) {
   return (
     <Shape
       listening={false}
       sceneFunc={(ctx) => {
         const { x, y, scale } = view;
+        const rot = ((view.rot ?? 0) * Math.PI) / 180;
         let step = gridSize * scale;
         let major = 10;
         // keep lines at least 8px apart
@@ -44,35 +56,53 @@ export function GridShape({ width, height, view, gridSize, dark }: { width: numb
           step *= 5;
           major = 2;
         }
-        const x0 = ((x % step) + step) % step;
-        const y0 = ((y % step) + step) % step;
         const minor = dark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.06)';
         const majorC = dark ? 'rgba(255,255,255,0.11)' : 'rgba(15,23,42,0.13)';
-        const ix = Math.round((x0 - x) / step);
-        const iy = Math.round((y0 - y) / step);
+        // work in the rotated frame centred on the world origin
+        const c = Math.cos(-rot);
+        const sn = Math.sin(-rot);
+        const local = [
+          [0, 0],
+          [width, 0],
+          [0, height],
+          [width, height],
+        ].map(([px, py]) => ({ x: (px - x) * c - (py - y) * sn, y: (px - x) * sn + (py - y) * c }));
+        const minX = Math.min(...local.map((q) => q.x));
+        const maxX = Math.max(...local.map((q) => q.x));
+        const minY = Math.min(...local.map((q) => q.y));
+        const maxY = Math.max(...local.map((q) => q.y));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        const aligned = Math.abs(rot) < 1e-9;
+        const px = (v: number) => (aligned ? Math.round(v) + 0.5 : v);
         ctx.lineWidth = 1;
-        for (let i = 0, gx = x0; gx < width; gx += step, i++) {
+        const mod = (n: number) => ((n % major) + major) % major;
+        for (let i = Math.ceil(minX / step); i * step <= maxX; i++) {
           ctx.beginPath();
-          ctx.strokeStyle = (ix + i) % major === 0 ? majorC : minor;
-          ctx.moveTo(Math.round(gx) + 0.5, 0);
-          ctx.lineTo(Math.round(gx) + 0.5, height);
+          ctx.strokeStyle = mod(i) === 0 ? majorC : minor;
+          const gx = aligned ? px(i * step + x) - x : i * step;
+          ctx.moveTo(gx, minY);
+          ctx.lineTo(gx, maxY);
           ctx.stroke();
         }
-        for (let j = 0, gy = y0; gy < height; gy += step, j++) {
+        for (let j = Math.ceil(minY / step); j * step <= maxY; j++) {
           ctx.beginPath();
-          ctx.strokeStyle = (iy + j) % major === 0 ? majorC : minor;
-          ctx.moveTo(0, Math.round(gy) + 0.5);
-          ctx.lineTo(width, Math.round(gy) + 0.5);
+          ctx.strokeStyle = mod(j) === 0 ? majorC : minor;
+          const gy = aligned ? px(j * step + y) - y : j * step;
+          ctx.moveTo(minX, gy);
+          ctx.lineTo(maxX, gy);
           ctx.stroke();
         }
         // origin cross
         ctx.strokeStyle = dark ? 'rgba(34,211,238,0.35)' : 'rgba(8,145,178,0.35)';
         ctx.beginPath();
-        ctx.moveTo(x - 10, y);
-        ctx.lineTo(x + 10, y);
-        ctx.moveTo(x, y - 10);
-        ctx.lineTo(x, y + 10);
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(10, 0);
+        ctx.moveTo(0, -10);
+        ctx.lineTo(0, 10);
         ctx.stroke();
+        ctx.restore();
       }}
     />
   );
@@ -121,8 +151,7 @@ export function PlotLayer({ plot, setback, scale, units }: { plot: Vec2[]; setba
         const q = plot[(i + 1) % plot.length];
         if (plot.length < 3 && i === plot.length - 1) return null;
         const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-        let ang = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
-        if (ang > 90 || ang < -90) ang += 180;
+        const ang = uprightAngle((Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI);
         return (
           <Text key={i} x={m.x} y={m.y} rotation={ang} text={formatLength(dist(p, q), units)} fontSize={11 / scale} fill="#15803d" offsetY={14 / scale} align="center" width={200 / scale} offsetX={100 / scale} />
         );
@@ -152,8 +181,10 @@ export function RoomShape({ room, scale, units, selected, onDown, dark }: { room
         onMouseDown={onDown}
         onTouchStart={onDown}
       />
-      <Text x={c.x} y={c.y - fs} text={room.name} fontSize={fs} fontStyle="600" fill={dark ? '#f1f5f9' : '#0f172a'} align="center" width={300 / scale} offsetX={150 / scale} listening={false} />
-      <Text x={c.x} y={c.y + 2 / scale} text={formatAreaShort(area, units)} fontSize={fs * 0.9} fill={dark ? '#cbd5e1' : '#334155'} align="center" width={300 / scale} offsetX={150 / scale} listening={false} />
+      <Group x={c.x} y={c.y} rotation={-viewRot.deg} listening={false}>
+        <Text y={-fs} text={room.name} fontSize={fs} fontStyle="600" fill={dark ? '#f1f5f9' : '#0f172a'} align="center" width={300 / scale} offsetX={150 / scale} />
+        <Text y={2 / scale} text={formatAreaShort(area, units)} fontSize={fs * 0.9} fill={dark ? '#cbd5e1' : '#334155'} align="center" width={300 / scale} offsetX={150 / scale} />
+      </Group>
     </Group>
   );
 }
@@ -267,8 +298,7 @@ export function DimLine({ a, b, offset, scale, units, color = '#0f766e', label }
   const b2 = add(b, sc(n, offset));
   const tick = 5 / scale;
   const sw = 1 / scale;
-  let ang = (Math.atan2(t.y, t.x) * 180) / Math.PI;
-  if (ang > 90.01 || ang < -89.99) ang += 180;
+  const ang = uprightAngle((Math.atan2(t.y, t.x) * 180) / Math.PI);
   const m = { x: (a2.x + b2.x) / 2, y: (a2.y + b2.y) / 2 };
   const text = label ?? formatLength(d, units);
   const fs = 11 / scale;
