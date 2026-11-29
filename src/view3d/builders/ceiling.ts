@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Level } from '../../core/types';
-import { TIMBER, FINISHES, type CeilingGrid, type Seg } from '../../ceiling/ceiling';
+import { TIMBER, FINISHES, panelJoints, type CeilingGrid, type Seg } from '../../ceiling/ceiling';
 import { solid } from '../materials3d';
 import { buildCeiling } from './walls';
 
@@ -71,11 +71,50 @@ export function buildCeilingGrid(g: CeilingGrid, level: Level | undefined): THRE
     out.add(inst);
   }
 
-  const board = buildCeiling(g.room);
-  // materials are cached and shared, so ask for a see-through one rather than editing it
-  board.material = solid(g.room.ceilingColor || FINISHES[g.spec.finish].color, 0.9, 0, { transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
-  board.position.y = h - 0.002;
-  out.add(board);
+  // Underside: solid panels/boards, seen from inside the room looking up.
+  const under = buildCeilingBoard(g);
+  under.position.y = h - 0.002;
+  out.add(under);
+  // Top side: a faint see-through board so the grid reads clearly from above.
+  const top = buildCeiling(g.room);
+  // materials are cached and shared, so ask for a dedicated one rather than editing it
+  top.material = solid(boardColor(g), 0.9, 0, { transparent: true, opacity: 0.35, side: THREE.BackSide, depthWrite: false });
+  top.position.y = h - 0.002;
+  top.receiveShadow = false;
+  out.add(top);
   out.userData.roomId = g.room.id;
   return out;
+}
+
+const boardColor = (g: CeilingGrid) => g.room.ceilingColor || FINISHES[g.spec.finish].color;
+
+/**
+ * The finished ceiling seen from below: an opaque board facing down (so it hides the timber
+ * grid above it) with the panel joints drawn on for PVC and plywood. Positioned at y = 0.
+ */
+export function buildCeilingBoard(g: CeilingGrid): THREE.Group {
+  const out = new THREE.Group();
+  const board = buildCeiling(g.room);
+  board.material = solid(boardColor(g), g.spec.finish === 'pvc' ? 0.45 : 0.9);
+  out.add(board);
+  const joints = panelJoints(g);
+  if (joints.length) {
+    const pos: number[] = [];
+    for (const s of joints) pos.push(s.a.x, -0.002, s.a.y, s.b.x, -0.002, s.b.y);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const col = new THREE.Color(boardColor(g)).multiplyScalar(0.55);
+    out.add(new THREE.LineSegments(geo, lineMat(`#${col.getHexString()}`)));
+  }
+  return out;
+}
+
+const lineMats = new Map<string, THREE.LineBasicMaterial>();
+function lineMat(color: string) {
+  let m = lineMats.get(color);
+  if (!m) {
+    m = new THREE.LineBasicMaterial({ color });
+    lineMats.set(color, m);
+  }
+  return m;
 }
