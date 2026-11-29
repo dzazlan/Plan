@@ -1,4 +1,6 @@
-import { Map as MapIcon, Navigation, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Link2, Map as MapIcon, Navigation, Trash2 } from 'lucide-react';
+import { parseLocation } from '../../map/parseLocation';
 import { useProject, mutate } from '../../store/projectStore';
 import { useSettings, useUI } from '../../store/uiStore';
 import { Button, Field, LengthInput, NumberInput, Section, Segmented } from '../common';
@@ -13,6 +15,18 @@ export default function MapPanel() {
     mutate((p) => {
       fn(p.site);
     });
+  const [link, setLink] = useState('');
+  const [linkMsg, setLinkMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const applyLink = (raw = link) => {
+    const r = parseLocation(raw);
+    if ('error' in r) return setLinkMsg({ ok: false, text: r.error });
+    upd((s) => {
+      s.lat = r.lat;
+      s.lng = r.lng;
+    });
+    setLink('');
+    setLinkMsg({ ok: true, text: `Site set to ${r.lat.toFixed(6)}, ${r.lng.toFixed(6)}` });
+  };
 
   return (
     <div>
@@ -42,6 +56,32 @@ export default function MapPanel() {
       </Section>
 
       <Section title="Site location (sun & map)">
+        <label className="mb-1 block text-[11px] font-medium text-slate-500">Paste a Google Maps link or coordinates</label>
+        <div className="mb-1 flex gap-1">
+          <input
+            className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-800"
+            placeholder="https://www.google.com/maps/… or 6.1492, 73.2905"
+            value={link}
+            onChange={(e) => (setLink(e.target.value), setLinkMsg(null))}
+            onKeyDown={(e) => e.key === 'Enter' && applyLink()}
+            onPaste={(e) => {
+              const t = e.clipboardData.getData('text');
+              if (t) {
+                e.preventDefault();
+                setLink(t);
+                applyLink(t);
+              }
+            }}
+          />
+          <Button onClick={() => applyLink()} title="Set site from link">
+            <Link2 size={14} />
+          </Button>
+        </div>
+        {linkMsg ? (
+          <p className={`mb-2 text-[11px] leading-snug ${linkMsg.ok ? 'text-emerald-600' : 'text-amber-600'}`}>{linkMsg.text}</p>
+        ) : (
+          <p className="mb-2 text-[11px] leading-snug text-slate-500">Works with full Google Maps, Apple Maps or OpenStreetMap links. Short maps.app.goo.gl links need opening in your browser first.</p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <NumberInput label="Latitude" step={0.0001} value={site.lat} onChange={(v) => upd((s) => (s.lat = Math.max(-89, Math.min(89, v))))} />
           <NumberInput label="Longitude" step={0.0001} value={site.lng} onChange={(v) => upd((s) => (s.lng = ((v + 540) % 360) - 180))} />
