@@ -2,25 +2,28 @@ import { Circle, Group, Line } from 'react-konva';
 import type Konva from 'konva';
 import type { Item, MepRun } from '../core/types';
 import { dist } from '../core/geometry';
-import { MEP_KINDS, elecPoint, plumbNeeds } from '../mep/mep';
+import { MEP_KINDS, elecPoint, netPoint, plumbNeeds } from '../mep/mep';
 
 type Down = (r: MepRun) => (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => void;
 
 const SEL = '#0891b2';
 const flat = (pts: { x: number; y: number }[]) => pts.flatMap((p) => [p.x, p.y]);
 
-/** Electrical and plumbing runs on the active level, with connection markers at fixtures. */
-export function MepLayer({ runs, items, scale, selectedId, showElectrical, showPlumbing, onDown, interactive }: { runs: MepRun[]; items: Item[]; scale: number; selectedId?: string; showElectrical: boolean; showPlumbing: boolean; onDown: Down; interactive: boolean }) {
-  const visible = runs.filter((r) => (MEP_KINDS[r.kind].group === 'electrical' ? showElectrical : showPlumbing));
+/** Electrical, plumbing and network runs on the active level, with connection markers at fixtures. */
+export function MepLayer({ runs, items, scale, selectedId, showElectrical, showPlumbing, showNetwork, onDown, interactive }: { runs: MepRun[]; items: Item[]; scale: number; selectedId?: string; showElectrical: boolean; showPlumbing: boolean; showNetwork: boolean; onDown: Down; interactive: boolean }) {
+  const shown = { electrical: showElectrical, plumbing: showPlumbing, network: showNetwork };
+  const visible = runs.filter((r) => shown[MEP_KINDS[r.kind].group]);
   const ends = visible.flatMap((r) => [r.points[0], r.points[r.points.length - 1]]);
   const markers: { x: number; y: number; ok: boolean; color: string }[] = [];
   for (const it of items) {
+    const reach = Math.max(0.15, Math.min(it.width, it.depth) / 2 + 0.05);
+    const near = (group: 'electrical' | 'plumbing' | 'network') => ends.some((p, i) => MEP_KINDS[visible[i >> 1].kind].group === group && dist(p, it) < reach);
     const e = showElectrical && elecPoint(it);
     const n = showPlumbing && plumbNeeds(it);
-    if (!e && !n) continue;
-    const reach = Math.max(0.15, Math.min(it.width, it.depth) / 2 + 0.05);
-    const ok = ends.some((p) => dist(p, it) < reach);
-    markers.push({ x: it.x, y: it.y, ok, color: e ? '#dc2626' : '#2563eb' });
+    const d = showNetwork && netPoint(it);
+    if (e || n) markers.push({ x: it.x, y: it.y, ok: near(e ? 'electrical' : 'plumbing'), color: e ? '#dc2626' : '#2563eb' });
+    // Network points get their own ring, offset so it does not hide a power marker on the same item (rack, router).
+    if (d) markers.push({ x: it.x + (e ? 0.06 : 0), y: it.y, ok: near('network'), color: '#7c3aed' });
   }
   return (
     <Group listening={interactive}>

@@ -52,7 +52,7 @@ export function workerDays(p: Project, t: Takeoff): Record<LabourTrade, number> 
     helper: mason * 0.6,
     tiler: w.tileM2 / 8,
     carpenter: w.ceilingM2 / 12 + w.openings * 0.5 + builtIn + loose,
-    electrician: points * 0.25 + m.boards * 1 + (m.length.power + m.length.lighting) / 60,
+    electrician: points * 0.25 + m.boards * 1 + (m.length.power + m.length.lighting) / 60 + (m.network.lanPorts + m.network.poeDevices) * 0.2 + m.network.racks * 1 + (m.length.data + m.length.fiber) / 80,
     plumber: fixtures * 0.75 + (m.length.cold + m.length.hot + m.length.drain + m.length.vent) / 25,
     painter: w.paintM2 / 40,
     custom: 0,

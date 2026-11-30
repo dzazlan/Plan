@@ -332,6 +332,17 @@ export function computeTakeoff(p: Project): Takeoff {
   add('floor-drain', p.items.filter((i) => i.catalogId === 'plumb-drain').length, 'floor drains');
   add('main-valve', p.items.filter((i) => i.catalogId === 'plumb-inlet').length, 'water main');
 
+  // Network & data (equipment such as racks, routers and APs is priced with the items)
+  const net = mep.network;
+  add(MEP_KINDS.data.priceId, mep.length.data * W, 'Cat6 home runs');
+  add(MEP_KINDS.fiber.priceId, mep.length.fiber * W, 'fibre drop');
+  add('conduit-20', (mep.length.data + mep.length.fiber) * W, 'network conduit');
+  add('rj45-keystone', net.lanPorts, 'one per LAN port');
+  add('lan-faceplate', net.faceplates, 'LAN wall plates');
+  add('patch-cord', net.patchPanels || net.switches ? net.switchPortsNeeded : 0, 'patch panel to switch');
+  add('rj45-plug', net.poeDevices * 2, 'AP and camera cable ends');
+  add('fiber-connector', mep.length.fiber > 0 ? 2 : 0, 'fibre box and ONT ends');
+
   return {
     work: { blockM2, plasterM2: plasterFaces, concreteM3, tileM2, paintM2: paintInt + paintExt, ceilingM2: ceilingArea, openings: p.openings.length },
     mep,

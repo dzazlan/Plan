@@ -1197,6 +1197,7 @@ export default function Editor2D() {
               selectedId={selection?.kind === 'mep' ? selection.id : undefined}
               showElectrical={settings.showElectrical || tool === 'mep'}
               showPlumbing={settings.showPlumbing || tool === 'mep'}
+              showNetwork={settings.showNetwork || tool === 'mep'}
               interactive={tool === 'select'}
               onDown={onMepDown}
             />}

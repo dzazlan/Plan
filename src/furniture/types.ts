@@ -69,6 +69,7 @@ export type FurnCategory =
   | 'Kitchen & Appliances'
   | 'Bathroom'
   | 'Fittings & Lighting'
+  | 'Network & Data'
   | 'Maldivian Joali & Outdoor Seating';
 
 export type Params = Record<string, ParamValue>;

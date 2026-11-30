@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Cable, Droplets, Trash2, Wand2 } from 'lucide-react';
+import { Cable, Droplets, Network, Trash2, Wand2 } from 'lucide-react';
 import { useProject, mutate, getProject } from '../../store/projectStore';
 import { useSettings, useUI } from '../../store/uiStore';
 import { useActiveLevelId } from '../../store/actions';
 import type { MepKind } from '../../core/types';
 import { CATALOG_BY_ID } from '../../core/catalog';
 import { formatLength } from '../../core/units';
-import { MEP_KINDS, MEP_ORDER, autoRoute, mepTakeoff } from '../../mep/mep';
+import { MEP_KINDS, MEP_ORDER, autoRoute, mepTakeoff, type MepGroup } from '../../mep/mep';
 import { Section, Toggle } from '../common';
 import { CatalogTile } from './FurnishPanel';
 
 const ELEC_POINTS = ['elec-db', 'elec-outlet', 'light-downlight', 'light-pendant', 'fan-ceiling', 'ac-split-indoor'];
+const NET_POINTS = ['net-fiber-box', 'net-rack', 'net-router', 'net-switch', 'net-patch-panel', 'net-socket', 'net-ap', 'net-cctv'];
 const PLUMB_POINTS = ['plumb-inlet', 'plumb-heater', 'plumb-drain', 'b-toilet-bidet', 'b-vanity-single', 'k-sink'];
 
 function KindButton({ kind }: { kind: MepKind }) {
@@ -47,12 +48,13 @@ export default function ServicesPanel() {
   const units = useSettings((s) => s.units);
   const showElectrical = useSettings((s) => s.showElectrical);
   const showPlumbing = useSettings((s) => s.showPlumbing);
+  const showNetwork = useSettings((s) => s.showNetwork);
   const update = useSettings((s) => s.update);
-  const [confirmClear, setConfirmClear] = useState<null | 'electrical' | 'plumbing'>(null);
+  const [confirmClear, setConfirmClear] = useState<null | MepGroup>(null);
   const t = mepTakeoff(project);
   const onLevel = project.mep.filter((r) => r.levelId === levelId);
 
-  const auto = (group: 'electrical' | 'plumbing') => {
+  const auto = (group: MepGroup) => {
     const p = getProject();
     const { runs, missing } = autoRoute(p, levelId, group);
     if (missing.length) {
@@ -60,18 +62,18 @@ export default function ServicesPanel() {
       if (!runs.length) return;
     }
     if (!runs.length) {
-      useUI.getState().notify(group === 'electrical' ? 'No sockets, switches, lights or AC on this level yet' : 'No plumbing fixtures on this level yet');
+      useUI.getState().notify(group === 'electrical' ? 'No sockets, switches, lights or AC on this level yet' : group === 'network' ? 'No LAN sockets, access points, cameras or fibre box on this level yet' : 'No plumbing fixtures on this level yet');
       return;
     }
     mutate((d) => {
       d.mep = d.mep.filter((r) => r.levelId !== levelId || MEP_KINDS[r.kind].group !== group);
       d.mep.push(...runs);
     });
-    update(group === 'electrical' ? { showElectrical: true } : { showPlumbing: true });
+    update(group === 'electrical' ? { showElectrical: true } : group === 'network' ? { showNetwork: true } : { showPlumbing: true });
     if (!missing.length) useUI.getState().notify(`Drew ${runs.length} ${group} runs. Edit or redraw any of them.`);
   };
 
-  const clear = (group: 'electrical' | 'plumbing') => {
+  const clear = (group: MepGroup) => {
     if (confirmClear !== group) {
       setConfirmClear(group);
       return;
@@ -82,7 +84,7 @@ export default function ServicesPanel() {
     setConfirmClear(null);
   };
 
-  const count = (g: 'electrical' | 'plumbing') => onLevel.filter((r) => MEP_KINDS[r.kind].group === g).length;
+  const count = (g: MepGroup) => onLevel.filter((r) => MEP_KINDS[r.kind].group === g).length;
 
   return (
     <div>
@@ -133,6 +135,35 @@ export default function ServicesPanel() {
         </p>
       </Section>
 
+      <Section title="Network & data" right={<Network size={14} className="text-violet-600" />}>
+        <Toggle label="Show network layer" checked={showNetwork} onChange={(v) => update({ showNetwork: v })} />
+        <div className="mt-1 grid grid-cols-2 gap-1.5">
+          <KindButton kind="data" />
+          <KindButton kind="fiber" />
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-1.5">
+          {NET_POINTS.map((id) => CATALOG_BY_ID[id] && <CatalogTile key={id} entry={CATALOG_BY_ID[id]} />)}
+        </div>
+        <div className="mt-2 flex gap-1.5">
+          <button onClick={() => auto('network')} className="flex flex-1 items-center justify-center gap-1 rounded-lg bg-cyan-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-cyan-700">
+            <Wand2 size={13} /> Auto-cable from rack
+          </button>
+          {count('network') > 0 && (
+            <button onClick={() => clear('network')} className="flex items-center gap-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs hover:bg-red-50 hover:text-red-700 dark:border-slate-600" title="Remove network runs on this level">
+              <Trash2 size={13} /> {confirmClear === 'network' ? 'Click again' : 'Clear'}
+            </button>
+          )}
+        </div>
+        <p className="mt-2 text-[11px] leading-snug text-slate-500">
+          Auto-cable runs a Cat6 home run from the rack (or the switch or router if there is no rack) to every LAN socket, access point and camera, and a fibre drop from the fibre wall box to the rack. A socket with two ports counts as two cables.
+        </p>
+        {t.network.switchPortsNeeded > 0 && t.network.switchPorts > 0 && t.network.switchPortsNeeded > t.network.switchPorts && (
+          <p className="mt-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+            {t.network.switchPortsNeeded} cables need {t.network.switchPortsNeeded} switch ports, but the switches here have {t.network.switchPorts}. Use a bigger switch or add one.
+          </p>
+        )}
+      </Section>
+
       <Section title="Takeoff (all levels)">
         {MEP_ORDER.map((k) => (
           <Row key={k} label={`${MEP_KINDS[k].short} · ${MEP_KINDS[k].size}`} value={formatLength(t.length[k], units)} />
@@ -144,6 +175,10 @@ export default function ServicesPanel() {
         <Row label="AC points" value={String(t.points.ac)} />
         <Row label="Data / TV points" value={String(t.points.data)} />
         <Row label="Distribution boards" value={String(t.boards)} />
+        <Row label="LAN ports (Cat6 runs)" value={`${t.network.lanPorts} on ${t.network.faceplates} plates`} />
+        <Row label="Access points · cameras" value={`${t.network.aps} · ${t.network.cameras}`} />
+        <Row label="Racks · patch panels · switches" value={`${t.network.racks} · ${t.network.patchPanels} · ${t.network.switches}`} />
+        <Row label="Routers · fibre boxes" value={`${t.network.routers} · ${t.network.fiberBoxes}`} />
         <Row label="Suggested circuits" value={`${t.circuits.power} power · ${t.circuits.lighting} lighting`} />
         {t.fixtures.length > 0 && <div className="my-1.5 border-t border-slate-200 dark:border-slate-700" />}
         {t.fixtures.map((f) => (

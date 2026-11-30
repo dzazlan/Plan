@@ -128,7 +128,7 @@ const SUPERSEDED = new Set([
 ]);
 for (const c of CATALOG) if (SUPERSEDED.has(c.id)) c.hidden = true;
 
-const groupOf = (cat: FurnCategory): CatalogGroup => (cat === 'Stairs' ? 'build' : cat === 'Fittings & Lighting' ? 'lighting' : cat === 'Maldivian Joali & Outdoor Seating' ? 'outdoor' : 'home');
+const groupOf = (cat: FurnCategory): CatalogGroup => (cat === 'Stairs' ? 'build' : cat === 'Fittings & Lighting' || cat === 'Network & Data' ? 'lighting' : cat === 'Maldivian Joali & Outdoor Seating' ? 'outdoor' : 'home');
 
 for (const g of GENERATORS) {
   CATALOG.push({
