@@ -2,10 +2,12 @@ import type { Item, MepKind, MepRun, Project, Vec2 } from '../core/types';
 import { dist, uid } from '../core/geometry';
 import { generatorFor, paramReader } from '../furniture/registry';
 
+export type MepGroup = 'electrical' | 'plumbing' | 'network';
+
 export interface MepKindDef {
   label: string;
   short: string;
-  group: 'electrical' | 'plumbing';
+  group: MepGroup;
   color: string;
   dash?: number[];
   /** Height of the run above the level floor in 3D. */
@@ -22,9 +24,13 @@ export const MEP_KINDS: Record<MepKind, MepKindDef> = {
   hot: { label: 'Hot water pipe', short: 'Hot water', group: 'plumbing', color: '#e11d48', dash: [8, 3, 2, 3], y: () => 0.32, priceId: 'pipe-ppr-20-hot', size: 'PPR 20 mm PN20' },
   drain: { label: 'Drain / waste pipe', short: 'Drain', group: 'plumbing', color: '#78350f', y: () => 0.03, priceId: 'pipe-upvc-110', size: 'uPVC 50–110 mm' },
   vent: { label: 'Vent pipe', short: 'Vent', group: 'plumbing', color: '#16a34a', dash: [3, 3], y: (h) => h - 0.25, priceId: 'pipe-upvc-50', size: 'uPVC 50 mm' },
+  data: { label: 'Network cable (Cat6)', short: 'Cat6 data', group: 'network', color: '#7c3aed', dash: [4, 2], y: (h) => h - 0.16, priceId: 'cable-cat6', size: 'Cat6 UTP in 20 mm conduit, one cable per port' },
+  fiber: { label: 'Fibre optic drop cable', short: 'Fibre', group: 'network', color: '#0d9488', dash: [10, 3, 2, 3], y: (h) => h - 0.2, priceId: 'cable-fiber-drop', size: 'FTTH drop cable (1–2 core) in conduit' },
 };
 
-export const MEP_ORDER: MepKind[] = ['power', 'lighting', 'cold', 'hot', 'drain', 'vent'];
+export const MEP_ORDER: MepKind[] = ['power', 'lighting', 'cold', 'hot', 'drain', 'vent', 'data', 'fiber'];
+
+export const MEP_GROUP_LABEL: Record<MepGroup, string> = { electrical: 'electrical', plumbing: 'plumbing', network: 'network' };
 
 export type ElecPoint = 'socket' | 'switch' | 'light' | 'ac' | 'data' | 'db';
 export interface PlumbNeeds {
@@ -54,9 +60,50 @@ export function elecPoint(it: Item): { kind: ElecPoint; count: number } | null {
     return id === 'light-floor-lamp' || id === 'floor-lamp' ? null : { kind: 'light', count: 1 };
   }
   if (id === 'ac-split-indoor') return { kind: 'ac', count: 1 };
+  if (['net-rack', 'net-router', 'net-switch'].includes(id)) return { kind: 'socket', count: id === 'net-rack' ? 2 : 1 };
+  if (id === 'net-fiber-box') {
+    const p = paramReader(generatorFor(id)!, it.customParams);
+    return p.s('kind') === 'atb' ? null : { kind: 'socket', count: 1 };
+  }
   if (['k-oven-stove', 'k-dishwasher', 'k-hood', 'b-towel-warmer', 'plumb-heater', 'washing-machine', 'stove'].includes(id)) return { kind: 'socket', count: 1 };
   return null;
 }
+
+/** Network role of an item: hubs (rack, patch panel, switch, router) feed endpoints; the fibre box feeds the hub. */
+export type NetRole = 'rack' | 'patch' | 'switch' | 'router' | 'fiber' | 'lan' | 'ap' | 'cctv';
+
+export function netPoint(it: Item): { role: NetRole; ports: number } | null {
+  const id = it.catalogId;
+  const g = generatorFor(id);
+  const rd = () => paramReader(g!, it.customParams);
+  switch (id) {
+    case 'net-rack':
+      return { role: 'rack', ports: rd().b('patch') ? 24 : 0 };
+    case 'net-patch-panel':
+      return { role: 'patch', ports: Number(rd().s('ports')) || 24 };
+    case 'net-switch':
+      return { role: 'switch', ports: Number(rd().s('ports')) || 8 };
+    case 'net-router':
+      return { role: 'router', ports: 4 };
+    case 'net-fiber-box':
+      return { role: 'fiber', ports: rd().n('ports') };
+    case 'net-socket':
+      return { role: 'lan', ports: rd().n('ports') };
+    case 'net-ap':
+      return { role: 'ap', ports: 1 };
+    case 'net-cctv':
+      return { role: 'cctv', ports: 1 };
+    case 'elec-outlet': {
+      const p = rd();
+      return p.s('kind') === 'data' ? { role: 'lan', ports: p.n('gangs') } : null;
+    }
+  }
+  return null;
+}
+
+const HUB_ORDER: NetRole[] = ['rack', 'patch', 'switch', 'router'];
+/** Points at the far end of a Cat6 home run. */
+const ENDPOINT_ROLES: NetRole[] = ['lan', 'ap', 'cctv'];
 
 const PLUMB: Record<string, PlumbNeeds> = {
   'b-toilet-bidet': { cold: true, hot: false, drain: true, label: 'WC + bidet spray' },
@@ -109,6 +156,25 @@ export interface MepTakeoff {
   fixtures: { label: string; count: number }[];
   circuits: { power: number; lighting: number };
   boards: number;
+  network: NetTakeoff;
+}
+
+export interface NetTakeoff {
+  /** RJ45 ports at wall sockets (each needs its own Cat6 home run). */
+  lanPorts: number;
+  faceplates: number;
+  aps: number;
+  cameras: number;
+  racks: number;
+  patchPanels: number;
+  switches: number;
+  routers: number;
+  fiberBoxes: number;
+  /** Ports that need a switch port: wall ports + APs + cameras. */
+  switchPortsNeeded: number;
+  /** Ports available on placed switches. */
+  switchPorts: number;
+  poeDevices: number;
 }
 
 const DROP = 0.6; // fixture tail / wall drop allowance for pipes
@@ -139,7 +205,50 @@ export function mepTakeoff(p: Project): MepTakeoff {
       if (n.drain && drawn('drain')) length.drain += DROP * 0.5;
     }
   }
+  // Network: multiply each data run by the ports at its socket end, add drops at both ends.
+  const net: NetTakeoff = { lanPorts: 0, faceplates: 0, aps: 0, cameras: 0, racks: 0, patchPanels: 0, switches: 0, routers: 0, fiberBoxes: 0, switchPortsNeeded: 0, switchPorts: 0, poeDevices: 0 };
+  const netItems = p.items.map((it) => ({ it, n: netPoint(it) })).filter((x): x is { it: Item; n: NonNullable<ReturnType<typeof netPoint>> } => !!x.n);
+  for (const { it, n } of netItems) {
+    if (n.role === 'lan') {
+      net.lanPorts += n.ports;
+      net.faceplates++;
+    } else if (n.role === 'ap') net.aps++;
+    else if (n.role === 'cctv') net.cameras++;
+    else if (n.role === 'rack') {
+      net.racks++;
+      const r = paramReader(generatorFor('net-rack')!, it.customParams);
+      if (r.b('patch')) net.patchPanels++;
+      if (r.b('switch')) {
+        net.switches++;
+        net.switchPorts += 24;
+      }
+      if (r.b('router')) net.routers++;
+    } else if (n.role === 'patch') net.patchPanels++;
+    else if (n.role === 'switch') {
+      net.switches++;
+      net.switchPorts += n.ports;
+    } else if (n.role === 'router') net.routers++;
+    else if (n.role === 'fiber') net.fiberBoxes++;
+  }
+  net.poeDevices = net.aps + net.cameras;
+  net.switchPortsNeeded = net.lanPorts + net.poeDevices;
+  length.data = 0;
+  length.fiber = 0;
+  for (const r of p.mep) {
+    if (r.kind !== 'data' && r.kind !== 'fiber') continue;
+    const h = levelH.get(r.levelId) ?? 3;
+    const ends = [r.points[0], r.points[r.points.length - 1]];
+    let mult = 1;
+    let drop = 0;
+    for (const e of ends) {
+      const at = netItems.find(({ it }) => it.levelId === r.levelId && dist(it, e) < Math.max(0.2, Math.min(it.width, it.depth) / 2 + 0.1));
+      if (at && r.kind === 'data' && at.n.role === 'lan') mult = Math.max(mult, at.n.ports);
+      drop += at ? Math.max(0.2, h - at.it.elevation - at.it.height / 2) : 0.5;
+    }
+    length[r.kind] += (runLength(r) + drop) * mult;
+  }
   return {
+    network: net,
     length,
     points,
     fixtures: [...fx.entries()].map(([label, count]) => ({ label, count })),
@@ -171,13 +280,29 @@ function nearest(items: Item[], p: Vec2): Item | undefined {
 }
 
 /** Builds runs for one level. Returns the runs and any missing sources by name. */
-export function autoRoute(p: Project, levelId: string, group: 'electrical' | 'plumbing'): { runs: MepRun[]; missing: string[] } {
+export function autoRoute(p: Project, levelId: string, group: MepGroup): { runs: MepRun[]; missing: string[] } {
   const items = p.items.filter((i) => i.levelId === levelId);
   const runs: MepRun[] = [];
   const missing: string[] = [];
   const add = (kind: MepKind, a: Vec2, b: Vec2) => {
     if (dist(a, b) > 0.05) runs.push({ id: uid('mep'), levelId, kind, points: lRoute(a, b) });
   };
+  if (group === 'network') {
+    const net = items.map((it) => ({ it, n: netPoint(it) })).filter((x) => x.n) as { it: Item; n: NonNullable<ReturnType<typeof netPoint>> }[];
+    let hub: Item | undefined;
+    for (const role of HUB_ORDER) {
+      hub = net.find((x) => x.n.role === role)?.it;
+      if (hub) break;
+    }
+    if (!hub) return { runs, missing: ['a network rack, switch or router'] };
+    const near = (it: Item) => dist(it, hub!) < 0.8; // sits in or beside the hub, patched locally
+    for (const { it, n } of net) {
+      if (it === hub || near(it)) continue;
+      if (n.role === 'fiber') add('fiber', it, hub);
+      else if (ENDPOINT_ROLES.includes(n.role) || n.role === 'switch' || n.role === 'router' || n.role === 'patch') add('data', hub, it);
+    }
+    return { runs, missing };
+  }
   if (group === 'electrical') {
     const db = items.find((i) => i.catalogId === 'elec-db');
     if (!db) return { runs, missing: ['a distribution board (DB)'] };

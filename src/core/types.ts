@@ -203,8 +203,8 @@ export interface Site {
   ground: TerrainKind;
 }
 
-/** Service line kinds: two electrical circuits and four plumbing lines. */
-export type MepKind = 'power' | 'lighting' | 'cold' | 'hot' | 'drain' | 'vent';
+/** Service line kinds: two electrical circuits, four plumbing lines and two network cables. */
+export type MepKind = 'power' | 'lighting' | 'cold' | 'hot' | 'drain' | 'vent' | 'data' | 'fiber';
 
 /** A drawn electrical cable or plumbing pipe run (plan polyline on a level). */
 export interface MepRun {

@@ -69,17 +69,18 @@ function Building({ project, cutaway, showCeilings }: { project: Project; cutawa
   const mepTab = useUI((s) => s.sidebarTab === 'services' && s.sidebarOpen);
   const showElectrical = useSettings((s) => s.showElectrical) && mepTab;
   const showPlumbing = useSettings((s) => s.showPlumbing) && mepTab;
+  const showNetwork = useSettings((s) => s.showNetwork) && mepTab;
   const phase = useUI((s) => s.phase);
   const showRoofs = useUI((s) => s.showRoofs);
   const { invalidate } = useThree();
   const group = useMemo(() => {
     const active = project.levels.find((l) => l.id === activeId);
     const visible = new Set(project.levels.filter((l) => !cutaway || !active || l.elevation <= active.elevation + 0.01).map((l) => l.id));
-    const g = buildBuilding(project, cache, { visibleLevels: visible, showCeilings, showElectrical, showPlumbing, phase, showRoofs, onAsyncLoad: () => setAsyncTick((t) => t + 1) });
+    const g = buildBuilding(project, cache, { visibleLevels: visible, showCeilings, showElectrical, showPlumbing, showNetwork, phase, showRoofs, onAsyncLoad: () => setAsyncTick((t) => t + 1) });
     cache.sweep();
     return g;
     // asyncTick forces a re-render once imported models finish loading
-  }, [project, cache, activeId, cutaway, showCeilings, asyncTick, showElectrical, showPlumbing, phase, showRoofs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [project, cache, activeId, cutaway, showCeilings, asyncTick, showElectrical, showPlumbing, showNetwork, phase, showRoofs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Animated parts (fan rotors, swinging joali) carry userData.anim from their generator.
   const animated = useMemo(() => {

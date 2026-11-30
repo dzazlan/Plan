@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export const PRICE_SOURCE = 'https://price.mv/category/construction-materials';
 
-export type PriceCategory = 'Cement & concrete' | 'Blocks & masonry' | 'Structure & frames' | 'Sand & aggregates' | 'Steel & roofing' | 'Tiles & finishes' | 'Paint' | 'Gypsum & boards' | 'Ceiling & timber' | 'Glass & timber' | 'Electrical' | 'Plumbing';
+export type PriceCategory = 'Cement & concrete' | 'Blocks & masonry' | 'Structure & frames' | 'Sand & aggregates' | 'Steel & roofing' | 'Tiles & finishes' | 'Paint' | 'Gypsum & boards' | 'Ceiling & timber' | 'Glass & timber' | 'Electrical' | 'Network & data' | 'Plumbing';
 
 export interface PriceItem {
   id: string;
@@ -72,6 +72,13 @@ export const BASELINE_PRICES: PriceItem[] = [
   { id: 'data-point', name: 'Data / TV outlet', unit: 'pc', price: 120, category: 'Electrical' },
   { id: 'mcb', name: 'MCB circuit breaker', unit: 'pc', price: 95, category: 'Electrical' },
   { id: 'db-board', name: 'Distribution board with RCD', unit: 'pc', price: 1650, category: 'Electrical' },
+  { id: 'cable-cat6', name: 'Cat6 UTP network cable', unit: 'm', price: 11, category: 'Network & data' },
+  { id: 'cable-fiber-drop', name: 'FTTH fibre drop cable', unit: 'm', price: 9, category: 'Network & data' },
+  { id: 'rj45-keystone', name: 'Cat6 RJ45 keystone jack', unit: 'pc', price: 65, category: 'Network & data' },
+  { id: 'lan-faceplate', name: 'LAN faceplate + back box', unit: 'pc', price: 45, category: 'Network & data' },
+  { id: 'patch-cord', name: 'Cat6 patch cord (1 m)', unit: 'pc', price: 35, category: 'Network & data' },
+  { id: 'rj45-plug', name: 'RJ45 plug + boot (AP / camera ends)', unit: 'pc', price: 8, category: 'Network & data' },
+  { id: 'fiber-connector', name: 'SC/APC fast connector', unit: 'pc', price: 60, category: 'Network & data' },
   { id: 'pipe-ppr-20', name: 'PPR pipe 20 mm (cold)', unit: 'm', price: 28, category: 'Plumbing' },
   { id: 'pipe-ppr-20-hot', name: 'PPR pipe 20 mm PN20 (hot)', unit: 'm', price: 38, category: 'Plumbing' },
   { id: 'pipe-upvc-110', name: 'uPVC drain pipe 50–110 mm', unit: 'm', price: 75, category: 'Plumbing' },

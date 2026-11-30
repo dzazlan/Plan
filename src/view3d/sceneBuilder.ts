@@ -64,7 +64,7 @@ function addLight(outer: THREE.Object3D, s: LightSpec, flipped?: boolean) {
   }
 }
 
-const MEP_R: Record<MepKind, number> = { power: 0.01, lighting: 0.009, cold: 0.012, hot: 0.012, drain: 0.028, vent: 0.022 };
+const MEP_R: Record<MepKind, number> = { power: 0.01, lighting: 0.009, cold: 0.012, hot: 0.012, drain: 0.028, vent: 0.022, data: 0.006, fiber: 0.004 };
 
 function mepObject(r: MepRun, levelHeight: number): THREE.Object3D {
   const k = MEP_KINDS[r.kind];
@@ -127,6 +127,7 @@ export interface BuildOptions {
   showCeilings: boolean;
   showElectrical?: boolean;
   showPlumbing?: boolean;
+  showNetwork?: boolean;
   /** Construction phase to show ('all' = finished building). */
   phase?: Phase;
   showRoofs?: boolean;
@@ -214,7 +215,7 @@ function buildLevel(project: Project, level: Level, upper: boolean, cache: Scene
   for (const r of project.mep ?? []) {
     if (r.levelId !== level.id) continue;
     const k = MEP_KINDS[r.kind];
-    if (k.group === 'electrical' ? !opts.showElectrical : !opts.showPlumbing) continue;
+    if (k.group === 'electrical' ? !opts.showElectrical : k.group === 'network' ? !opts.showNetwork : !opts.showPlumbing) continue;
     g.add(cache.get(`mep|${JSON.stringify(r)}|${level.height}`, () => mepObject(r, level.height)));
   }
   for (const it of project.items) {

@@ -17,6 +17,8 @@ const BY_ID: Record<string, number> = {
   'light-sconce': 650, 'light-floor-lamp': 1400, 'window-curtains': 2200,
   // priced in the electrical / plumbing sections instead
   'elec-outlet': 0, 'elec-db': 0, 'plumb-inlet': 0, 'plumb-drain': 0, 'plumb-heater': 3200,
+  // network equipment (cabling, keystones and faceplates are in the network section)
+  'net-socket': 0, 'net-fiber-box': 450, 'net-router': 1400, 'net-ap': 1900, 'net-cctv': 1200,
   'b-toilet-bidet': 3800, 'b-toilet-wallhung': 6500, 'b-vanity-single': 5500, 'b-vanity-double': 9800, 'b-shower-walkin': 7500,
   'b-shower-corner': 6200, 'b-tub-freestanding': 16500, 'b-tub-alcove': 7800, 'b-mirror-led': 2600, 'b-towel-warmer': 2400,
 };
@@ -30,8 +32,32 @@ const BY_CATEGORY: Record<string, number> = {
   Stairs: 28000,
 };
 
+/** Network gear whose price follows its size options. */
+function networkPrice(it: Pick<Item, 'catalogId' | 'customParams'>): number | null {
+  const q = it.customParams ?? {};
+  const s = (k: string, d: string) => String(q[k] ?? d);
+  const b = (k: string) => q[k] === undefined || q[k] === true;
+  switch (it.catalogId) {
+    case 'net-rack': {
+      const u = Number(s('u', '9'));
+      return 1200 + u * 130 + (b('patch') ? 650 : 0) + (b('switch') ? 3800 : 0) + (b('router') ? 250 : 0) + (b('pdu') ? 450 : 0);
+    }
+    case 'net-switch': {
+      const base = { '5': 350, '8': 600, '16': 1600, '24': 2600 }[s('ports', '8')] ?? 600;
+      return Math.round(base * (b('poe') ? 1.9 : 1));
+    }
+    case 'net-patch-panel':
+      return { '12': 450, '24': 650, '48': 1200 }[s('ports', '24')] ?? 650;
+    case 'net-router':
+      return s('style', 'antenna') === 'mesh' ? 1800 : 1400;
+  }
+  return null;
+}
+
 /** Default unit price (MVR) for an item, before any user override. */
 export function defaultItemPrice(it: Pick<Item, 'catalogId' | 'width' | 'customParams'>): number {
+  const np = networkPrice(it);
+  if (np !== null) return np;
   if (BY_ID[it.catalogId] !== undefined) return BY_ID[it.catalogId];
   const c = catalogEntry(it.catalogId);
   const cat = c.furnCategory ?? '';

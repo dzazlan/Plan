@@ -132,6 +132,7 @@ export interface Settings {
   showClearance: boolean;
   showElectrical: boolean;
   showPlumbing: boolean;
+  showNetwork: boolean;
   mapProvider: 'esri' | 'google';
   googleKey: string;
   month: number;
@@ -158,6 +159,7 @@ const DEFAULT_SETTINGS: Settings = {
   showClearance: false,
   showElectrical: true,
   showPlumbing: true,
+  showNetwork: true,
   mapProvider: 'esri',
   googleKey: '',
   month: 3,
