@@ -21,7 +21,7 @@ export type Tool =
   | 'column';
 
 export type ViewMode = '2d' | '3d' | 'split' | 'map';
-export type SidebarTab = 'build' | 'structure' | 'furnish' | 'services' | 'garden' | 'map' | 'scan' | 'estimate';
+export type SidebarTab = 'solar' | 'build' | 'structure' | 'furnish' | 'services' | 'garden' | 'map' | 'scan' | 'estimate';
 export type CameraMode = 'orbit' | 'walk';
 
 export interface TraceOverlay {
@@ -88,7 +88,7 @@ export const useUI = create<UIState>((set, get) => ({
   selection: null,
   multi: [],
   activeLevelId: '',
-  view: 'split',
+  view: '2d',
   sidebarTab: 'build',
   sidebarOpen: true,
   cameraMode: 'orbit',

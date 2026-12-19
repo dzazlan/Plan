@@ -40,9 +40,10 @@ export default function Toolbar() {
     <header className="flex h-12 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 dark:border-slate-800 dark:bg-slate-900">
       <div className="mr-1 flex items-center gap-2 pl-1">
         <svg viewBox="0 0 64 64" className="h-7 w-7 shrink-0">
-          <rect width="64" height="64" rx="14" fill="#0891b2" />
+          <rect width="64" height="64" rx="14" fill="#10776e" />
           <path d="M14 46V22l18-10 18 10v24H38V32H26v14z" fill="none" stroke="#fff" strokeWidth="4" strokeLinejoin="round" />
         </svg>
+        <strong className="hidden xl:block tracking-tight text-lg">Plan</strong>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}

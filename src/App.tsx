@@ -120,14 +120,6 @@ export default function App() {
   const ui = useUI();
   const [fileDrag, setFileDrag] = useState(false);
 
-  // first visit: offer templates
-  useEffect(() => {
-    const p = useProject.getState().project;
-    if (!p.walls.length && !p.items.length && !localStorage.getItem('fps.seenTemplates')) {
-      localStorage.setItem('fps.seenTemplates', '1');
-      useUI.getState().set({ showTemplates: true });
-    }
-  }, []);
 
   const onDrop = async (e: React.DragEvent) => {
     setFileDrag(false);

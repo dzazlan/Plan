@@ -1,3 +1,5 @@
+import SolarPanel from "./panels/SolarPanel";
+import {Sun} from "lucide-react";
 import { lazy, Suspense } from 'react';
 import { Calculator, Cable, Landmark, ChevronsLeft, ChevronsRight, Hammer, Map as MapIcon, ScanLine, Sofa, TreePalm } from 'lucide-react';
 import { useUI, type SidebarTab } from '../store/uiStore';
@@ -15,6 +17,7 @@ const TABS: { id: SidebarTab; label: string; icon: React.ReactNode }[] = [
   { id: 'build', label: 'Build', icon: <Hammer size={18} /> },
   { id: 'structure', label: 'Structure', icon: <Landmark size={18} /> },
   { id: 'furnish', label: 'Furnish', icon: <Sofa size={18} /> },
+  { id: "solar", label: "Solar", icon: <Sun size={19}/> },
   { id: 'services', label: 'MEP', icon: <Cable size={18} /> },
   { id: 'garden', label: 'Garden', icon: <TreePalm size={18} /> },
   { id: 'map', label: 'Map', icon: <MapIcon size={18} /> },
@@ -28,7 +31,7 @@ export default function Sidebar() {
   const set = useUI((s) => s.set);
   return (
     <aside className="flex h-full shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <nav className="flex w-16 flex-col items-center gap-1 border-r border-slate-200 py-2 dark:border-slate-800">
+      <nav className="studio-nav overflow-y-auto flex w-16 flex-col items-center gap-1 border-r border-slate-200 py-2 dark:border-slate-800">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -49,6 +52,7 @@ export default function Sidebar() {
       {open && (
         <div className="w-80 overflow-y-auto overscroll-contain">
           <Suspense fallback={<div className="p-4 text-sm text-slate-500">Loading…</div>}>
+            {tab === "solar" && <SolarPanel />}
             {tab === 'build' && <BuildPanel />}
             {tab === 'structure' && <StructurePanel />}
             {tab === 'furnish' && <FurnishPanel />}

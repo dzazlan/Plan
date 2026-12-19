@@ -143,6 +143,7 @@ export function normalizeProject(raw: unknown): Project {
           }))
       : undefined,
     columns: normalizeColumns(p.columns),
+    energy: p.energy,
     roofs: normalizeRoofs(p.roofs),
     structure: normalizeStructure(p.structure),
     site: { ...base.site, ...(p.site ?? {}) },

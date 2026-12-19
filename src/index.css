@@ -87,3 +87,35 @@ body {
   font-family: Inter, system-ui, sans-serif;
   background: #0f172a;
 }
+
+.studio-nav {background:#113638; scrollbar-width: thin}
+.studio-nav button {color:#c1dcd7; padding-block:9px}
+.studio-nav button:hover,.studio-nav button.bg-cyan-50 {background:#c7f6e3;color:#103a39}
+header {box-shadow:0 2px 14px #082f3910;position:relative;z-index:12}
+.lagoon {
+ background:radial-gradient(circle at 84% 26%,#ffdb88 0 15px,transparent 16px),
+ linear-gradient(155deg,transparent 72%,#2d9086 72% 81%,transparent 81%),
+ linear-gradient(24deg,transparent 57%,#20786e 57% 64%,transparent 64%) right bottom / 31% 44% no-repeat,
+ linear-gradient(115deg,#103b3d,#17685f);
+ color:white;padding:17px;border-radius:16px;box-shadow:0 5px 12px #0c424119
+}
+.lagoon small {color:#b2efda;letter-spacing:2px;font-size:9px;font-weight:700}
+.lagoon h2 {font-size:21px;letter-spacing:-.65px;font-weight:650;margin-top:5px}
+.lagoon p {font-size:12px;color:#d8f6ef}
+.lagoon button,.energy .primary {margin-top:13px;background:#c7f6e3;color:#103a39;padding:7px 12px;font-size:12px;font-weight:650;border-radius:8px}
+.lagoon button+button {background:#ffffff20;color:white}
+.energy {display:grid;gap:12px;padding:14px;font-size:12px;line-height:1.55;color:#334756}
+.dark .energy {color:#dfebf4}
+.energy h3 {font-weight:700;font-size:14px}
+.energy label,.switches {display:flex;align-items:center;justify-content:space-between;gap:4px}
+.energy input,.energy select,.switches {border:1px solid #859aa64d;background:transparent;border-radius:9px;padding:7px}
+.energy input {width:94px}
+.energy select {max-width:100%}
+.dark .energy option {background:#132635}
+.energy summary {cursor:pointer;font-weight:600}
+.energy details label {margin:9px 0}
+.energy article {background:#def6ef;color:#103d37;border-radius:14px;padding:14px}
+.energy strong {font-size:21px;font-weight:700}
+.switches {padding:4px}
+.switches button {flex:1;padding:6px;border-radius:6px;font-weight:600}
+.switches button[aria-pressed=true] {background:#137367;color:white}

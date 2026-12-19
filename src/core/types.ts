@@ -315,6 +315,7 @@ export interface StructureSpec {
 }
 
 export interface Project {
+  energy?: import("./solar").Energy;
   version: 1;
   name: string;
   levels: Level[];

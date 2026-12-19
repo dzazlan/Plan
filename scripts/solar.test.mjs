@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {defaults,layout,sizeSolar} from '../src/core/solar.ts';
+const s=sizeSolar(defaults);
+assert.equal(s.need,8);
+assert.ok(Math.abs(s.output-388.8)<1e-6);
+assert.equal(sizeSolar(defaults,0).count,0);
+assert.equal(sizeSolar({...defaults,extraKW:1}).demand,690);
+const roof=[[0,0],[10,0],[10,6],[0,6]].map(([x,y])=>({x,y}));
+const grid=layout(roof,defaults);
+assert.equal(grid.length,16);
+const notch=[...roof.slice(0,3),{x:5.2,y:6},{x:5.2,y:1},{x:5,y:1},{x:5,y:6},roof[3]];
+assert.ok(layout(notch,defaults).every(c=>c.x+c.w<=5 || c.x>=5.2));

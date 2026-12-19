@@ -6,6 +6,42 @@ import { glowMaterial } from '../finishes';
 
 export const SERVICES: Generator[] = [
   {
+    id: 'ac-outdoor', name: 'AC outdoor condenser', category: 'Fittings & Lighting',
+    tags: 'energy power solar cooling', size: [0.91, 0.36, 0.66], elevation: 0, wallMount: false,
+    parts: [PT.body('painted', '#e8edef'), PT.metal('chrome', '#24455a', 'Grille')],
+    params: [],
+    build: (c) => {
+      c.k.box(c.w, c.h, c.d, 0, 0, 0, c.mat('body'));
+      for (let i = 0; i < 12; i++)
+        c.k.box(c.w * .74, .017, .01, 0, c.h * (.72 - i * .045), c.d / 2, c.mat('metal'));
+    },
+    plan: (c) => [box(c.w, c.d, .01), R(-c.w*.37, c.d/2-.04, c.w*.74, .04, {fill:'#24455a'})],
+  },
+  {
+    id: 'pv-battery', name: 'Solar battery', category: 'Fittings & Lighting',
+    tags: 'energy power solar cooling', size: [0.65, 0.34, 1], elevation: 0, wallMount: false,
+    parts: [PT.body('painted', '#e8edef'), PT.metal('chrome', '#24455a', 'Grille')],
+    params: [],
+    build: (c) => {
+      c.k.box(c.w, c.h, c.d, 0, 0, 0, c.mat('body'));
+      for (let i = 0; i < 3; i++)
+        c.k.box(c.w * .74, .017, .01, 0, c.h * (.72 - i * .045), c.d / 2, c.mat('metal'));
+    },
+    plan: (c) => [box(c.w, c.d, .01), R(-c.w*.37, c.d/2-.04, c.w*.74, .04, {fill:'#24455a'})],
+  },
+  {
+    id: 'pv-inverter', name: 'Solar inverter', category: 'Fittings & Lighting',
+    tags: 'energy power solar cooling', size: [0.48, 0.21, 0.6], elevation: 1.1, wallMount: true,
+    parts: [PT.body('painted', '#e8edef'), PT.metal('chrome', '#24455a', 'Grille')],
+    params: [],
+    build: (c) => {
+      c.k.box(c.w, c.h, c.d, 0, 0, 0, c.mat('body'));
+      for (let i = 0; i < 3; i++)
+        c.k.box(c.w * .74, .017, .01, 0, c.h * (.72 - i * .045), c.d / 2, c.mat('metal'));
+    },
+    plan: (c) => [box(c.w, c.d, .01), R(-c.w*.37, c.d/2-.04, c.w*.74, .04, {fill:'#24455a'})],
+  },
+  {
     id: 'elec-db',
     name: 'Distribution board (DB)',
     category: 'Fittings & Lighting',
