@@ -17,7 +17,8 @@ import { registry } from '../core/registry';
 import { SceneCache, buildBuilding } from './sceneBuilder';
 import { paintGround, type GroundInfo } from './ground';
 import { plantGeometry, plantMaterial } from './builders/plants';
-import { PLANTS } from '../core/catalog';
+import { Placement, picking, placementEvents } from "./Placement";
+import { PLANTS, catalogEntry, PLANTS_BY_ID } from '../core/catalog';
 import { patternTexture } from './materials3d';
 import PhaseBar from '../ui/PhaseBar';
 
@@ -72,7 +73,7 @@ function Building({ project, cutaway, showCeilings }: { project: Project; cutawa
   const showPlumbing = useSettings((s) => s.showPlumbing) && mepTab;
   const showNetwork = useSettings((s) => s.showNetwork) && mepTab;
   const phase = useUI((s) => s.phase);
-  const showRoofs = useUI((s) => s.showRoofs);
+  const showRoofs = useUI((s) => s.showRoofs && s.tool!=='item' && s.selection?.kind!=='item');
   const { invalidate } = useThree();
   const group = useMemo(() => {
     const active = project.levels.find((l) => l.id === activeId);
@@ -120,6 +121,7 @@ function Plants({ project }: { project: Project }) {
       if (!list.length) continue;
       const mesh = new THREE.InstancedMesh(plantGeometry(def.id), plantMaterial(), list.length);
       mesh.userData.sharedGeometry = true;
+      mesh.userData.plantIds=list.map(p=>p.id);
       list.forEach((p, i) => {
         q.setFromAxisAngle(up, -p.rotation);
         m.compose(new THREE.Vector3(p.x, 0, p.y), q, new THREE.Vector3(p.scale, p.scale, p.scale));
@@ -262,7 +264,7 @@ function WalkControls({ eye, floorY }: { eye: number; floorY: number }) {
       pitch.current = THREE.MathUtils.clamp(pitch.current - e.movementY * 0.004, -1.4, 1.4);
     };
     const pu = (e: PointerEvent) => {
-      if (down && !down.moved && !useUI.getState().measure3d) {
+      if (down && !down.moved && !useUI.getState().measure3d && !picking() && !placementEvents.has(e)) {
         const rect = el.getBoundingClientRect();
         const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
         const ray = new THREE.Raycaster();
@@ -330,7 +332,21 @@ function WalkControls({ eye, floorY }: { eye: number; floorY: number }) {
 const useMeasure = create<{ pts: THREE.Vector3[]; set: (p: THREE.Vector3[]) => void }>((set) => ({ pts: [], set: (pts) => set({ pts }) }));
 
 function onMeasureClick(e: ThreeEvent<MouseEvent>) {
-  if (!useUI.getState().measure3d) return;
+  const ui=useUI.getState();
+  if(placementEvents.has(e.nativeEvent) || picking() || e.delta>5)return;
+  if(!ui.measure3d){
+    if(ui.tool!=='select'||ui.cameraMode!=='orbit')return;
+    let obj:THREE.Object3D|null=e.object;
+    while(obj){
+      const id=obj.userData.itemId;
+      const plant=e.instanceId!==undefined&&obj.userData.plantIds?.[e.instanceId];
+      if(id||plant){ui.select({kind:id?'item':'plant',id:id||plant});break}
+      obj=obj.parent;
+    }
+    if(!obj)ui.select(null);
+    e.stopPropagation();
+    return;
+  }
   e.stopPropagation();
   const p = e.point.clone();
   const cur = useMeasure.getState().pts;
@@ -446,6 +462,15 @@ export default function View3D() {
   const activeLevel = project.levels.find((l) => l.id === activeId) ?? project.levels[0];
   const set = useUI((s) => s.set);
   const showRoofs = useUI((s) => s.showRoofs);
+  const tool=useUI(s=>s.tool);
+  const selectedItem=useUI(s=>s.selection?.kind==='item');
+  const furnishing=tool==='item'||selectedItem;
+  const plant=useUI(s=>s.placePlant);
+  const catalog=useUI(s=>s.placeCatalogId);
+  const placing=tool==='plant'||tool==='item';
+  useEffect(()=>{
+    if(placing) set({measure3d:false,phase:'all'});
+  },[placing,set]);
   const gap = useMemo(()=>uncoveredRoof(project,activeId),[project,activeId]);
   const xrayGround = useUI((s) => s.xrayGround);
   const pos = sunPosition(project.site.lat, project.site.lng, settings.month, settings.day, settings.hour);
@@ -468,14 +493,19 @@ export default function View3D() {
         <SunLight project={project} />
         <ExportRoot>
           <Ground project={project} />
-          <Building project={project} cutaway={cutaway} showCeilings={ceilings && cameraMode === 'walk'} />
+          <Building project={project} cutaway={cutaway||furnishing} showCeilings={!furnishing && ceilings && cameraMode === 'walk'} />
           <Plants project={project} />
         </ExportRoot>
+        <Placement />
         <Measure3D />
         {cameraMode === 'orbit' ? <OrbitRig key="orbit" project={project} /> : <WalkControls key={`walk-${activeLevel.id}`} eye={eyeHeight} floorY={activeLevel.elevation} />}
       </Canvas>
 
-      {showRoofs && gap && (
+      {placing && <div className="absolute left-3 top-16 flex max-w-[94%] items-center gap-3 rounded-xl bg-slate-900 px-3 py-2 text-xs text-white shadow">
+        <span>{tool==='plant'?PLANTS_BY_ID[plant].name+' · Tap to plant · Repeat as needed':(catalog.startsWith('fav:')?'Favourite':catalogEntry(catalog).name)+' · Tap to place on '+activeLevel.name}</span>
+        <button className="rounded bg-teal-200 px-2 py-1 text-teal-950" onClick={()=>useUI.getState().setTool('select')}>Done</button>
+      </div>}
+      {showRoofs && !furnishing && gap && (
         <div className="absolute bottom-16 left-3 rounded-xl bg-slate-900 px-3 py-2 text-xs text-white shadow">
           Part of a room extends beyond the roof.
           <button className="ml-2 rounded bg-teal-200 px-2 py-1 font-semibold text-teal-950" onClick={()=>retraceRoof(gap.id)}>Fit roof to walls</button>
@@ -496,10 +526,10 @@ export default function View3D() {
         <Btn active={ceilings} title="Ceilings in walk mode" onClick={() => setCeilings((v) => !v)}>
           <Building2 size={16} />
         </Btn>
-        <Btn active={measure3d} title="Measure & sightline: click two points" onClick={() => set({ measure3d: !measure3d })}>
+        <Btn active={measure3d} title="Measure & sightline: click two points" onClick={() => set({ measure3d: !measure3d,tool:'select',selection:null })}>
           <Ruler size={16} />
         </Btn>
-        <Btn active={showRoofs} title="Show roofs" onClick={() => set({ showRoofs: !showRoofs })}>
+        <Btn active={showRoofs&&!furnishing} title="Show roofs" onClick={() => set({ showRoofs: furnishing||!showRoofs, ...(furnishing?{tool:'select' as const,selection:null}:{}) })}>
           <Home size={16} />
         </Btn>
         <Btn active={xrayGround} title="See-through ground (look at the foundation)" onClick={() => set({ xrayGround: !xrayGround })}>

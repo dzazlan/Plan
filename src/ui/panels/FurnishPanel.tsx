@@ -38,7 +38,7 @@ export function CatalogTile({ entry }: { entry: CatalogEntry }) {
         e.dataTransfer.effectAllowed = 'copy';
       }}
       onClick={() => useUI.getState().set({ sidebarOpen:window.innerWidth>=768, tool: active ? 'select' : 'item', placeCatalogId: entry.id, placeModelId: undefined, selection: null })}
-      data-tip={`${entry.name} — click then click the plan, or drag it in`}
+      data-tip={`${entry.name} — tap to choose a spot in 2D or 3D, or drag it in`}
       className={`tip group flex flex-col overflow-hidden rounded-lg border text-left transition ${active ? 'border-cyan-500 ring-1 ring-cyan-500' : 'border-slate-200 hover:border-slate-300 hover:shadow-sm dark:border-slate-700 dark:hover:border-slate-500'}`}
     >
       <div className="aspect-square w-full bg-gradient-to-b from-slate-50 to-slate-100 p-1 dark:from-slate-800 dark:to-slate-900">
@@ -82,9 +82,9 @@ function FavoriteTile({ fav }: { fav: Favorite }) {
           e.dataTransfer.setData('application/x-fps', JSON.stringify({ type: 'favorite', id: fav.id }));
           e.dataTransfer.effectAllowed = 'copy';
         }}
-        onClick={() => useUI.getState().set({ tool: active ? 'select' : 'item', placeCatalogId: ref, placeModelId: undefined, selection: null })}
+        onClick={() => useUI.getState().set({ sidebarOpen:window.innerWidth>=768, tool: active ? 'select' : 'item', placeCatalogId: ref, placeModelId: undefined, selection: null })}
         className="text-left"
-        title={`${fav.name}: click then click the plan, or drag it in`}
+        title={`${fav.name}: tap to choose a spot in 2D or 3D, or drag it in`}
       >
         <div className="aspect-square w-full bg-gradient-to-b from-rose-50 to-slate-100 p-1 dark:from-slate-800 dark:to-slate-900">
           {src ? <img src={src} alt="" className="h-full w-full object-contain" draggable={false} /> : <div className="h-full w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800" />}
