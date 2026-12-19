@@ -10,3 +10,8 @@ const grid=layout(roof,defaults);
 assert.equal(grid.length,16);
 const notch=[...roof.slice(0,3),{x:5.2,y:6},{x:5.2,y:1},{x:5,y:1},{x:5,y:6},roof[3]];
 assert.ok(layout(notch,defaults).every(c=>c.x+c.w<=5 || c.x>=5.2));
+import {storageAndSavings,roomEstimate} from '../src/core/solar.ts';
+assert.equal(roomEstimate(12,3,defaults).flow,360);
+assert.equal(roomEstimate(16,3,defaults).split,9000);
+assert.equal(storageAndSavings(defaults,250,400).years,null);
+assert.equal(storageAndSavings({...defaults,tariff:2,cost:3600},250,400).years,1);

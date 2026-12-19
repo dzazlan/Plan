@@ -11,6 +11,7 @@ export function IconButton({ children, title, onClick, active, disabled, classNa
       disabled={disabled}
       data-tip={shortcut ? `${title} (${shortcut})` : title}
       aria-label={title}
+      title={shortcut ? `${title} (${shortcut})` : title}
       className={`tip relative grid h-9 w-9 shrink-0 place-items-center rounded-lg transition disabled:opacity-35 ${
         active ? 'bg-cyan-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
       } ${className}`}

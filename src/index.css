@@ -119,3 +119,11 @@ header {box-shadow:0 2px 14px #082f3910;position:relative;z-index:12}
 .switches {padding:4px}
 .switches button {flex:1;padding:6px;border-radius:6px;font-weight:600}
 .switches button[aria-pressed=true] {background:#137367;color:white}
+html.dark {color-scheme:dark}
+.dark .studio-nav {background:#081923}
+.dark .studio-nav button.bg-cyan-50,.dark .studio-nav button:hover {background:#115e59;color:#dbfff5}
+.dark .energy article {background:#103838;color:#dbfff5}
+.dark .energy svg.bg-slate-100 {background:#182f41}
+.dark .lagoon {box-shadow:inset 0 0 0 1px #43837e}
+header > div > * {flex-shrink:0}
+header .tip:hover:after {display:none}

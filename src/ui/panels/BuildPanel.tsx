@@ -94,7 +94,7 @@ export default function BuildPanel() {
 
   return (
     <div>
-      <div className="lagoon m-3"><small>PLAN   /   HOME STUDIO</small><h2>{project.walls.length ? "Shape your space" : "Start your home"}</h2><p>{ui.tool==="rect" ? "Drag between opposite corners." : "Draw a room or explore a layout."}</p><button onClick={()=>{ui.set({view:"2d"});ui.setTool("rect")}}>+ Room</button> <button onClick={()=>ui.set({showTemplates:true})}>Templates</button></div>
+      <div className="lagoon m-3"><small>PLAN   /   HOME STUDIO</small><h2>{project.walls.length ? "Shape your space" : "Start your home"}</h2><p>{ui.tool==="rect" ? "Drag between opposite corners." : "Draw a room or explore a layout."}</p><button onClick={()=>{ui.set({view:"2d",sidebarOpen:window.innerWidth>=700});ui.setTool("rect")}}>+ Room</button> <button onClick={()=>ui.set({showTemplates:true})}>Templates</button></div>
       <Section title="Draw">
         <ToolGrid tools={TOOLS} />
         <p className="mt-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">

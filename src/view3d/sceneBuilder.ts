@@ -153,7 +153,7 @@ export function buildBuilding(project: Project, cache: SceneCache, opts: BuildOp
       if (!visible.has(r.levelId)) continue;
       const wallsKey = JSON.stringify(project.walls.filter((w) => w.levelId === r.levelId).map((w) => [w.height, w.heightEnd, w.material]));
       const lvl = project.levels.find((l) => l.id === r.levelId);
-      root.add(cache.get(`roof|${JSON.stringify(r)}|${wallsKey}|${lvl?.elevation}|${lvl?.height}`, () => buildRoof(project, r)));
+      root.add(cache.get(`roof|${JSON.stringify(project.energy)}|${project.roofs[0]?.id}|${JSON.stringify(r)}|${wallsKey}|${lvl?.elevation}|${lvl?.height}`, () => buildRoof(project, r)));
     }
   }
   return root;

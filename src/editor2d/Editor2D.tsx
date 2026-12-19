@@ -209,7 +209,7 @@ export default function Editor2D() {
     const h = el?.clientHeight ?? size.h;
     const bw = Math.max(4, b.maxX - b.minX);
     const bh = Math.max(4, b.maxY - b.minY);
-    const s = Math.min((w - 120) / bw, (h - 120) / bh, 160);
+    const s = Math.max(1, Math.min(Math.max(w - 120, w * .65) / bw, Math.max(h - 120, h * .65) / bh, 160));
     setView({ rot, scale: s, x: w / 2 - ((b.minX + b.maxX) / 2) * s, y: h / 2 - ((b.minY + b.maxY) / 2) * s });
   }, [size.w, size.h]);
 

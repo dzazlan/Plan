@@ -1,3 +1,5 @@
+import HomeGuide from "./panels/HomeGuide";
+import {House} from "lucide-react";
 import SolarPanel from "./panels/SolarPanel";
 import {Sun} from "lucide-react";
 import { lazy, Suspense } from 'react';
@@ -14,6 +16,7 @@ import StructurePanel from './panels/StructurePanel';
 const ScanPanel = lazy(() => import('./panels/ScanPanel'));
 
 const TABS: { id: SidebarTab; label: string; icon: React.ReactNode }[] = [
+  { id: "guide", label: "Guide", icon: <House size={18}/> },
   { id: 'build', label: 'Build', icon: <Hammer size={18} /> },
   { id: 'structure', label: 'Structure', icon: <Landmark size={18} /> },
   { id: 'furnish', label: 'Furnish', icon: <Sofa size={18} /> },
@@ -30,7 +33,7 @@ export default function Sidebar() {
   const open = useUI((s) => s.sidebarOpen);
   const set = useUI((s) => s.set);
   return (
-    <aside className="flex h-full shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <aside className="relative max-md:z-40 flex h-full shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <nav className="studio-nav overflow-y-auto flex w-16 flex-col items-center gap-1 border-r border-slate-200 py-2 dark:border-slate-800">
         {TABS.map((t) => (
           <button
@@ -50,8 +53,9 @@ export default function Sidebar() {
         </button>
       </nav>
       {open && (
-        <div className="w-80 overflow-y-auto overscroll-contain">
+        <div className="max-md:absolute max-md:left-16 max-md:inset-y-0 max-md:bg-white dark:max-md:bg-slate-900 w-80 max-w-[calc(100vw-4rem)] overflow-y-auto overscroll-contain">
           <Suspense fallback={<div className="p-4 text-sm text-slate-500">Loading…</div>}>
+            {tab === "guide" && <HomeGuide/>}
             {tab === "solar" && <SolarPanel />}
             {tab === 'build' && <BuildPanel />}
             {tab === 'structure' && <StructurePanel />}

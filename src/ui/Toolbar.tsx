@@ -38,6 +38,14 @@ export default function Toolbar() {
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-2 dark:border-slate-800 dark:bg-slate-900">
+      <IconButton title={settings.theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => settings.update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>
+        {settings.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+      </IconButton>
+      <IconButton title="Settings" onClick={() => ui.set({ showSettings: true })}>
+        <Settings size={18} />
+      </IconButton>
+      <select aria-label="Editor view" className="sm:hidden bg-transparent text-sm" value={ui.view} onChange={e=>ui.set({view:e.target.value as ViewMode})}>{views.map(v=><option key={v.value} value={v.value}>{v.value.toUpperCase()}</option>)}</select>
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1">
       <div className="mr-1 flex items-center gap-2 pl-1">
         <svg viewBox="0 0 64 64" className="h-7 w-7 shrink-0">
           <rect width="64" height="64" rx="14" fill="#10776e" />
@@ -52,7 +60,7 @@ export default function Toolbar() {
             e.stopPropagation();
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
           }}
-          className="hidden w-44 truncate rounded-md bg-transparent px-1.5 py-1 text-sm font-semibold text-slate-800 outline-none hover:bg-slate-100 focus:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus:bg-slate-800 md:block"
+          className="hidden w-44 truncate rounded-md bg-transparent px-1.5 py-1 text-sm font-semibold text-slate-800 outline-none hover:bg-slate-100 focus:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800 dark:focus:bg-slate-800 min-[1100px]:block"
           title="Project name"
         />
       </div>
@@ -94,7 +102,7 @@ export default function Toolbar() {
       </div>
       <div className="flex-1" />
 
-      <div className="hidden lg:block">
+      <div className="hidden xl:block">
         <Segmented
           small
           value={settings.units}
@@ -106,18 +114,13 @@ export default function Toolbar() {
           ]}
         />
       </div>
-      <div className="ml-1 hidden lg:block">
+      <div className="ml-1 hidden xl:block">
         <Segmented small value={settings.currency} onChange={(v) => settings.update({ currency: v })} options={[{ value: 'MVR', label: 'MVR' }, { value: 'USD', label: 'USD' }]} />
       </div>
-      <IconButton title={settings.theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={() => settings.update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>
-        {settings.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-      </IconButton>
-      <IconButton title="Settings" onClick={() => ui.set({ showSettings: true })}>
-        <Settings size={18} />
-      </IconButton>
       <IconButton title="Shortcuts & help" shortcut="?" onClick={() => ui.set({ showHelp: true })}>
         <HelpCircle size={18} />
       </IconButton>
+      </div>
     </header>
   );
 }

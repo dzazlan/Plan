@@ -16,6 +16,18 @@ export const defaults = {
   inverterId: '',
   boardId: '',
   season: 225,
+  showArray: 0,
+  essential: 0.5,
+  backup: 4,
+  usable: 80,
+  efficiency: 90,
+  tariff: 0,
+  selfUse: 60,
+  cost: 0,
+  rain: 50,
+  capture: 85,
+  cooling: 140,
+  ach: 10,
 };
 export type Energy = typeof defaults;
 
@@ -48,6 +60,7 @@ function crosses(a: Vec2, b: Vec2, x: number, y: number, w: number, h: number) {
 }
 
 export function layout(points: Vec2[], e: Energy) {
+  if (!(e.width >= .5 && e.length >= .5 && e.margin >= 0) || points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.max(Math.abs(p.x),Math.abs(p.y))>1e7)) return;
   const { minX, minY, maxX, maxY } = boundsOf(points);
   const m = e.margin;
   function grid(w: number, h: number) {
@@ -76,4 +89,19 @@ export function layout(points: Vec2[], e: Energy) {
   const a = grid(e.width, e.length),
     b = grid(e.length, e.width);
   return a.length >= b.length ? a : b;
+}
+
+export function storageAndSavings(e: Energy, output: number, demand: number) {
+  const kWh = (e.essential * e.backup) / (e.usable / 100) / (e.efficiency / 100);
+  const saved = Math.min((output * e.selfUse) / 100, demand) * e.tariff;
+  return { kWh, saved, years: saved > 0 && e.cost > 0 ? e.cost / saved / 12 : null };
+}
+
+export function roomEstimate(area: number, height: number, e: Energy) {
+  const btu = area * e.cooling * 3.412142;
+  return {
+    btu,
+    split: [9000, 12000, 18000, 24000, 30000, 36000, 48000, 60000].find((n) => n >= btu),
+    flow: area * height * e.ach,
+  };
 }

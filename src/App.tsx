@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useEffect, useState } from 'react';
 import Toolbar from './ui/Toolbar';
 import Sidebar from './ui/Sidebar';
 import StatusBar from './ui/StatusBar';
@@ -98,7 +98,8 @@ function useGlobalKeys() {
 
 function useTheme() {
   const theme = useSettings((s) => s.theme);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    document.documentElement.style.colorScheme = theme;
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 }

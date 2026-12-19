@@ -1,3 +1,4 @@
+import {defaults, layout, sizeSolar} from '../../core/solar';
 import * as THREE from 'three';
 import type { Project, Roof, Vec2 } from '../../core/types';
 import { cross, dist, norm, offsetPolygon, perp, polygonArea, sub } from '../../core/geometry';
@@ -152,6 +153,26 @@ export function buildRoof(p: Project, roof: Roof): THREE.Group {
   if (roof.points.length < 3) return g;
   const base = roofBase(p, roof);
   const m = roofModel(base, roof);
+  const energy = { ...defaults, ...p.energy };
+  const selected = p.roofs.find(r => r.id === energy.roofId) ?? p.roofs[0];
+  if (roof.type === 'flat' && energy.showArray === 1 && selected?.id === roof.id) {
+    const cells = layout(roof.points, energy) ?? [];
+    const { count } = sizeSolar(energy, cells.length);
+    const frame = solid('#96acbd', .4, .6);
+    const glass = solid('#153862', .22, .25);
+    const unit = new THREE.BoxGeometry();
+    for (const c of cells.slice(0, count)) {
+      const x = c.x + c.w / 2, z = c.y + c.h / 2;
+      const y = m.height({x, y:z});
+      const rail = new THREE.Mesh(unit, frame);
+      rail.scale.set(c.w, .06, c.h);
+      rail.position.set(x, y + .08, z);
+      const panel = new THREE.Mesh(unit, glass);
+      panel.scale.set(c.w - .045, .012, c.h - .045);
+      panel.position.set(x, y + .116, z);
+      g.add(rail, panel);
+    }
+  }
   const tris = roofPlanTriangles(m);
   const rough = roof.covering === 'sheet' ? 0.45 : roof.covering === 'tile' ? 0.8 : 0.9;
   const metal = roof.covering === 'sheet' ? 0.35 : 0;

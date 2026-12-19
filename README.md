@@ -92,3 +92,9 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the site and
 ## Data and privacy
 
 Everything stays in your browser: the project autosaves to localStorage, imported models live in IndexedDB, and saved `.json` files embed them. Map tiles are requested from Esri (or Google, if you add a key).
+
+## Guided start and island planning
+
+Open Guide to preview a one-storey layout with one to four bedrooms, finishes, roof and optional furniture. Applying replaces the drawing after confirmation. Undo restores the previous drawing in the current session.
+
+Solar includes the [energy and climate tools](SOLAR.md). Use the sun or moon button at the left of the header to change the editor theme independently of site lighting. On narrow screens the toolbar scrolls sideways and the open tool panel overlays the drawing. Tap the active tab again to close it.

@@ -50,6 +50,7 @@ export function GridShape({ width, height, view, gridSize, dark }: { width: numb
         const { x, y, scale } = view;
         const rot = ((view.rot ?? 0) * Math.PI) / 180;
         let step = gridSize * scale;
+        if (!Number.isFinite(step) || step <= 0) return;
         let major = 10;
         // keep lines at least 8px apart
         while (step < 8) {

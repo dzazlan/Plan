@@ -1,8 +1,15 @@
 import { useUI } from '../../store/uiStore';
 import { useState } from 'react';
-import { defaults, layout, sizeSolar, type Energy } from '../../core/solar';
+import {
+  defaults,
+  storageAndSavings,
+  roomEstimate,
+  layout,
+  sizeSolar,
+  type Energy,
+} from '../../core/solar';
 import { roofFromWalls, useActiveLevelId } from '../../store/actions';
-import { boundsOf, pointInPolygon, wallPointAt } from '../../core/geometry';
+import { polygonArea, boundsOf, pointInPolygon, wallPointAt } from '../../core/geometry';
 import { mutate, useProject } from '../../store/projectStore';
 
 import { CATALOG } from '../../core/catalog';
@@ -72,9 +79,29 @@ export default function SolarPanel() {
       {field('hours', 'AC hours / day', 0, 24, 0.5)}
     </>
   );
+  const storage = (
+    <>
+      {field('essential', 'Essential loads · kW', 0, 100, 0.05)}
+      {field('backup', 'Backup hours', 0, 168, 0.5)}
+      {field('usable', 'Usable battery · %', 10, 100)}
+      {field('efficiency', 'Discharge efficiency · %', 10, 100)}
+      {field('tariff', 'Flat rate · MVR/kWh', 0, 100, 0.01)}
+      {field('selfUse', 'Solar used on site · %', 0, 100)}
+      {field('cost', 'Installed cost · MVR', 0, 100000000)}
+    </>
+  );
+  const climate = (
+    <>
+      {field('rain', 'Storm depth · mm', 0, 2000)}
+      {field('capture', 'Collection efficiency · %', 0, 100)}
+      {field('cooling', 'Cooling allowance · W/m²', 20, 500)}
+      {field('ach', 'Wet room air changes/h', 1, 60)}
+    </>
+  );
   const roof = p.roofs.find((r) => r.id === e.roofId) ?? p.roofs[0];
   const cells = roof?.type === 'flat' ? layout(roof.points, e) : undefined;
   const s = sizeSolar(e, cells?.length);
+  const savings = storageAndSavings(e, s.output, s.demand);
   const level = (id: string) => p.levels.find((l) => l.id === id)?.name;
   const equipment = (key: 'boardId' | 'inverterId', catalog: string, title: string) => {
     const list = p.items.filter((i) => i.catalogId === catalog);
@@ -163,6 +190,23 @@ export default function SolarPanel() {
               </b>
             )}
           </article>
+          <details>
+            <summary>Battery & savings calculator</summary>
+            {storage}
+            <article>
+              {savings.kWh.toFixed(1)} kWh nominal storage for the selected loads.
+              <p>
+                {e.tariff > 0
+                  ? 'Estimated avoided purchases · MVR ' + savings.saved.toFixed(0) + ' / month'
+                  : 'Enter your electricity rate to estimate savings.'}
+              </p>
+              {savings.years !== null && <p>Simple payback · {savings.years.toFixed(1)} years</p>}
+            </article>
+            <p>
+              Flat tariff and assumed self-consumption. Excludes export credits, battery replacement,
+              degradation and financing. Verify surge power and charging capacity.
+            </p>
+          </details>
           <p>
             Editable example assumptions · {e.sun} peak sun hours daily, {e.losses}% losses. Actual
             seasonal output and bill savings vary.
@@ -172,6 +216,7 @@ export default function SolarPanel() {
       {page !== 'Climate' && (
         <>
           <h3>Roof layout</h3>
+          {cells && <label>Show proposed panels in 3D<input type="checkbox" checked={e.showArray===1} onChange={a=>change({showArray:a.target.checked?1:0})}/></label>}
           {roof ? (
             <select
               aria-label="Roof"
@@ -314,19 +359,61 @@ export default function SolarPanel() {
               key={o.id}
               className="primary"
               onClick={() =>
-                useUI
-                  .getState()
-                  .set({
-                    activeLevelId: p.walls.find((w) => w.id === o.wallId)!.levelId,
-                    view: '2d',
-                    selection: { kind: 'opening', id: o.id },
-                  })
+                useUI.getState().set({
+                  activeLevelId: p.walls.find((w) => w.id === o.wallId)!.levelId,
+                  view: '2d',
+                  selection: { kind: 'opening', id: o.id },
+                })
               }
             >
               Locate {o.kind} · {i + 1}
             </button>
           ))}
+          <details>
+            <summary>Storm and room assumptions</summary>
+            {climate}
+          </details>
+          {roof && (
+            <article>
+              {Math.round(
+                (Math.abs(polygonArea(roof.points)) * e.rain * e.capture) / 100,
+              ).toLocaleString()}{' '}
+              L potential collection from the selected roof footprint during {e.rain} mm of rain.
+              Excludes overhangs.
+            </article>
+          )}
           <h3>Cooling & fresh air</h3>
+          <p>
+            Early allowances only · {e.cooling} W/m² cooling or {e.ach} air changes per hour for wet
+            rooms. Adjust assumptions above. Confirm solar gain, moisture, occupancy, equipment and duct
+            losses with a specialist.
+          </p>
+          {!p.rooms.length && <p>Draw a room to see an estimate.</p>}
+          {p.rooms.map((r) => {
+            const area = Math.abs(polygonArea(r.points));
+            const est = roomEstimate(area, p.levels.find((l) => l.id === r.levelId)?.height ?? 3, e);
+            const wet = /bath|toilet|laundry|wc/i.test(r.name);
+            return (
+              <article key={r.id}>
+                <b>
+                  {r.name} · {area.toFixed(1)} m²
+                </b>
+                <p>
+                  {wet
+                    ? 'Exhaust target ≈ ' + Math.round(est.flow) + ' m³/h'
+                    : Math.round(est.btu).toLocaleString() + ' BTU/h allowance'}
+                </p>
+                {!wet && (
+                  <p>
+                    {/office|meeting/i.test(r.name) || !est.split
+                      ? 'Compare zoned VRF and cassettes with a fresh-air system.'
+                      : 'Compare ' + est.split.toLocaleString() + ' BTU/h equipment.'}
+                  </p>
+                )}
+              </article>
+            );
+          })}
+
           <p>
             For bedrooms, compare inverter splits and keep airflow off beds. For offices, compare
             cassettes and zoned VRF with dedicated fresh air. Confirm heat and humidity loads before

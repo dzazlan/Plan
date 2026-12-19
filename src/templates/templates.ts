@@ -5,7 +5,7 @@ import { FOOT } from '../core/units';
 import { catalogEntry } from '../core/catalog';
 import { autoRoute } from '../mep/mep';
 
-class PlanBuilder {
+export class PlanBuilder {
   p: Project;
   level: string;
   constructor(name: string) {
