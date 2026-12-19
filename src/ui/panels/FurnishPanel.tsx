@@ -14,7 +14,7 @@ import { activeLevelId } from '../../store/actions';
 import { boundsOf } from '../../core/geometry';
 
 function Thumb({ id }: { id: string }) {
-  const [src, setSrc] = useState('');
+  const [src, setSrc] = useState<string>();
   useEffect(() => {
     let alive = true;
     thumbnailFor(id).then((u) => alive && setSrc(u));
@@ -22,6 +22,7 @@ function Thumb({ id }: { id: string }) {
       alive = false;
     };
   }, [id]);
+  if(src==="") return <div className="grid h-full place-items-center text-teal-600"><Box size={26}/></div>;
   return src ? <img src={src} alt="" className="h-full w-full object-contain" draggable={false} /> : <div className="h-full w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800" />;
 }
 
@@ -36,7 +37,7 @@ export function CatalogTile({ entry }: { entry: CatalogEntry }) {
         e.dataTransfer.setData('application/x-fps', JSON.stringify({ type: 'item', id: entry.id }));
         e.dataTransfer.effectAllowed = 'copy';
       }}
-      onClick={() => useUI.getState().set({ tool: active ? 'select' : 'item', placeCatalogId: entry.id, placeModelId: undefined, selection: null })}
+      onClick={() => useUI.getState().set({ sidebarOpen:window.innerWidth>=768, tool: active ? 'select' : 'item', placeCatalogId: entry.id, placeModelId: undefined, selection: null })}
       data-tip={`${entry.name} — click then click the plan, or drag it in`}
       className={`tip group flex flex-col overflow-hidden rounded-lg border text-left transition ${active ? 'border-cyan-500 ring-1 ring-cyan-500' : 'border-slate-200 hover:border-slate-300 hover:shadow-sm dark:border-slate-700 dark:hover:border-slate-500'}`}
     >

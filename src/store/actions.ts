@@ -38,7 +38,7 @@ function removeFrom(p: Project, sel: Selection) {
       p.rooms = p.rooms.filter((r) => r.id !== sel.id);
       break;
     case 'item': {
-      const ids = new Set(groupMembers(p, sel.id).map((i) => i.id));
+      const ids = new Set(selectedItems(p, sel.id).map((i) => i.id));
       p.items = p.items.filter((r) => !ids.has(r.id));
       break;
     }
@@ -79,15 +79,20 @@ export function deleteSelection() {
 export function duplicateSelection() {
   const sel = useUI.getState().selection;
   if (!sel) return;
+  const copies:string[]=[];
+  const groups=new Map<string,string>();
   const off = 0.5;
   let next: Selection | null = null;
   mutate((p) => {
     if (sel.kind === 'item') {
-      const members = groupMembers(p, sel.id);
-      const gid = members.length > 1 ? uid('grp') : undefined;
+      const members = selectedItems(p, sel.id);
+
       for (const it of members) {
+        if(it.groupId && !groups.has(it.groupId)) groups.set(it.groupId,uid('grp'));
+        const gid=it.groupId?groups.get(it.groupId):undefined;
         const c: Item = JSON.parse(JSON.stringify({ ...it, id: uid('item'), x: it.x + off, y: it.y + off, groupId: gid }));
         p.items.push(c);
+        if(it.id!==sel.id) copies.push(c.id);
         if (it.id === sel.id) next = { kind: 'item', id: c.id };
       }
     } else if (sel.kind === 'plant') {
@@ -128,7 +133,7 @@ export function duplicateSelection() {
       }
     }
   });
-  if (next) useUI.getState().select(next);
+  if (next) useUI.getState().set({selection:next,multi:copies});
 }
 
 export function nudgeSelection(dx: number, dy: number) {
@@ -139,7 +144,7 @@ export function nudgeSelection(dx: number, dy: number) {
       q.x += dx;
       q.y += dy;
     };
-    if (sel.kind === 'item') groupMembers(p, sel.id).forEach(mv);
+    if (sel.kind === 'item') selectedItems(p, sel.id).forEach(mv);
     if (sel.kind === 'plant') p.plants.filter((i) => i.id === sel.id).forEach(mv);
     if (sel.kind === 'label') p.labels.filter((i) => i.id === sel.id).forEach(mv);
     if (sel.kind === 'wall')
@@ -163,7 +168,16 @@ export function rotateSelection(deg: number) {
   if (!sel) return;
   const r = (deg * Math.PI) / 180;
   mutate((p) => {
-    if (sel.kind === 'item') p.items.filter((i) => i.id === sel.id).forEach((i) => (i.rotation += r));
+    if (sel.kind === 'item') {
+      const batch=selectedItems(p,sel.id);
+      const x=batch.reduce((a,i)=>a+i.x,0)/batch.length, y=batch.reduce((a,i)=>a+i.y,0)/batch.length;
+      for(const i of batch){
+        const dx=i.x-x, dy=i.y-y;
+        i.x=x+dx*Math.cos(r)-dy*Math.sin(r);
+        i.y=y+dx*Math.sin(r)+dy*Math.cos(r);
+        i.rotation+=r;
+      }
+    }
     if (sel.kind === 'plant') p.plants.filter((i) => i.id === sel.id).forEach((i) => (i.rotation += r));
     if (sel.kind === 'column') p.columns.filter((i) => i.id === sel.id).forEach((i) => (i.rotation += r));
   });
@@ -374,4 +388,11 @@ export function retraceRoof(id: string) {
     const x = d.roofs.find((y) => y.id === id);
     if (x) x.points = outline;
   });
+}
+
+export function selectedItems(p:Project,id:string){
+ const {selection,multi}=useUI.getState();
+ const ids=new Set([id,...(selection?.kind==='item'&&selection.id===id?multi:[])]);
+ const groups=new Set(p.items.filter(i=>ids.has(i.id)&&i.groupId).map(i=>i.groupId));
+ return p.items.filter(i=>ids.has(i.id)||(i.groupId&&groups.has(i.groupId)));
 }

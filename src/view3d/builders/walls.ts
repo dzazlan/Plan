@@ -52,11 +52,12 @@ function strip(w: Wall, t0: number, t1: number, bottom: HeightFn, top: HeightFn,
     quad([lx0, B[i], ly0], [lx1, B[i + 1], ly1], [lx1, T[i + 1], ly1], [lx0, T[i], ly0], [u0, B[i] / tile], [u1, B[i + 1] / tile], [u1, T[i + 1] / tile], [u0, T[i] / tile]);
     // right face (outward -n)
     quad([rx0, B[i], ry0], [rx0, T[i], ry0], [rx1, T[i + 1], ry1], [rx1, B[i + 1], ry1], [u0, B[i] / tile], [u0, T[i] / tile], [u1, T[i + 1] / tile], [u1, B[i + 1] / tile]);
-    // top
-    quad([lx0, T[i], ly0], [rx0, T[i], ry0], [rx1, T[i + 1], ry1], [lx1, T[i + 1], ly1], [u0, 0], [u0, w.thickness / tile], [u1, w.thickness / tile], [u1, 0]);
-    // underside (only visible for lintels / raised pieces)
-    if (B[i] > 1e-3 || B[i + 1] > 1e-3)
-      quad([lx0, B[i], ly0], [lx1, B[i + 1], ly1], [rx1, B[i + 1], ry1], [rx0, B[i], ry0], [u0, 0], [u1, 0], [u1, w.thickness / tile], [u0, w.thickness / tile]);
+    // Plan Y is world Z. Walk along the left edge first so the cap faces up.
+    quad([lx0,T[i],ly0], [lx1,T[i+1],ly1], [rx1,T[i+1],ry1], [rx0,T[i],ry0],
+      [u0,0], [u1,0], [u1,w.thickness/tile], [u0,w.thickness/tile]);
+    // Close the base too, so isolated walls and lintels are solid from below.
+    quad([lx0,B[i],ly0], [rx0,B[i],ry0], [rx1,B[i+1],ry1], [lx1,B[i+1],ly1],
+      [u0,0], [u0,w.thickness/tile], [u1,w.thickness/tile], [u1,0]);
   }
   if (caps) {
     const th = w.thickness / tile;

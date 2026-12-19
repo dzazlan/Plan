@@ -98,3 +98,11 @@ Everything stays in your browser: the project autosaves to localStorage, importe
 Open Guide to preview a one-storey layout with one to four bedrooms, finishes, roof and optional furniture. Applying replaces the drawing after confirmation. Undo restores the previous drawing in the current session.
 
 Solar includes the [energy and climate tools](SOLAR.md). Use the sun or moon button at the left of the header to change the editor theme independently of site lighting. On narrow screens the toolbar scrolls sideways and the open tool panel overlays the drawing. Tap the active tab again to close it.
+
+## Selecting and decorating
+
+Choose Box select furniture beside the arrow and drag across object centres. The inspector offers group, duplicate, rotate and delete. Drag a selected piece to move the set or Shift-click to adjust the selection. Plants use the separate Garden tools.
+
+Furnish → Island living & decor contains 21 additional objects. Small tabletop decorations use preset elevations. Adjust Elevation in the inspector to match your actual table.
+
+Selecting a Wi-Fi router or ceiling access point shows a 2D estimate for this unit or the strongest signal on this floor. Compare bands and try different positions. Green starts at −67 dBm, amber at −75 dBm and red indicates weaker reception. The model uses example signal levels, distance and per-material wall losses. It excludes doors, interference, floor penetration and device differences. Confirm actual coverage on site.

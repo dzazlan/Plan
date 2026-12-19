@@ -104,6 +104,61 @@ export function buildPlantGeometry(species: PlantSpecies): THREE.BufferGeometry 
   const r = rng(species.length * 7919 + species.charCodeAt(0));
   const parts: THREE.BufferGeometry[] = [];
   switch (species) {
+    case 'mango':
+    case 'lime':
+    case 'guava': {
+      const h=species==='mango'?6:species==='lime'?2.6:3.6;
+      const fruit=species==='mango'?'#eda439':species==='lime'?'#adca29':'#e4dc78';
+      const V=THREE.Vector3;
+      parts.push(trunkAlong([new V(),new V(.04,h*.25,0),new V(0,h*.63,0)],h*.028,h*.011,'#80604b'));
+      for(let i=0;i<12;i++){
+        const a=i*2.4, reach=h*(.28-i*.016);
+        const x=Math.cos(a)*reach,z=Math.sin(a)*reach,y=h*(.49+i*.034);
+        parts.push(trunkAlong([new V(0,h*(.25+i*.025),0),new V(x*.7,y*.77,z*.7),new V(x,y,z)],h*.012,.012,'#785638',7));
+        parts.push(place(blob(h*.15,i%3?'#367636':'#518c32',r,1,.86),x,y,z));
+        for(let j=0;j<15;j++){
+          const theta=a+j*2.4,dx=x+Math.sin(theta)*h*.116,dz=z+Math.cos(theta)*h*.116;
+          parts.push(place(frond(h*.071,h*.03,.7,j%2?'#5c983e':'#2f6930',r),dx,y+(r()-.5)*h*.19,dz,theta,.38));
+          if(j<3) parts.push(place(prep(new THREE.SphereGeometry(.055,7,5).scale(1,1.35,1),fruit),dx,y-h*.115,dz));
+        }
+      }
+      break;
+    }
+    case 'areca':
+    case 'fern':
+    case 'aloe':
+    case 'calathea': {
+      const palm=species==='areca', fern=species==='fern',aloe=species==='aloe';
+      for(let stem=0;stem<(palm?5:1);stem++){
+        const a=stem*2.4, x=palm?.42*Math.cos(a):0,z=palm?.42*Math.sin(a):0,y=palm?2.2+r()*1.24:0;
+        if(palm)parts.push(trunkAlong([new THREE.Vector3(x*.4,0,z*.4),new THREE.Vector3(x,y,z)],.046,.028,'#9d994a',8));
+        for(let i=0;i<16;i++){
+          const len=(palm?1.12:aloe?.49:fern?.65:.94)*(.74+r()*.26);
+          const leaf=frond(len,palm?.18:fern?.14:aloe?.09:.27,aloe?.05:.46,aloe?'#66978a':i%2?'#448634':'#78ab4d',r);
+          parts.push(place(leaf,x,y,z,i*2.4+a,.44+i*.06));
+        }
+      }
+      break;
+    }
+    case 'ixora':
+    case 'periwinkle':
+    case 'marigold': {
+      const h=species==='ixora'?1.1:species==='marigold'?.48:.35;
+      const col=species==='ixora'?'#ff5337':species==='marigold'?'#ffae12':'#eb92dc';
+      for(let i=0;i<21;i++){
+        const a=i*2.4,d=h*Math.sqrt(i/21)*.48,x=Math.cos(a)*d,z=Math.sin(a)*d,y=h*(1-d/h*.65-r()*.12);
+        parts.push(trunkAlong([new THREE.Vector3(),new THREE.Vector3(x*.85,y*.5,z*.85),new THREE.Vector3(x,y,z)],.009,.004,'#347733',5));
+        for(let j=0;j<5;j++){
+          const angle=j*Math.PI*.4;
+          parts.push(place(frond(h*.28,h*.13,.29,j%2?'#44842e':'#1b6937',r),x*.85,y*(.37+.09*j),z*.85,a+angle,.46));
+          const radius=h*.043;
+          const petal=prep(new THREE.SphereGeometry(radius,6,4).scale(.8,.48,1.26),col);
+          parts.push(place(petal,x+radius*Math.sin(angle),y,z+radius*Math.cos(angle),angle,-.33));
+        }
+        parts.push(place(prep(new THREE.SphereGeometry(h*.026,6,4),'#ffe58b'),x,y+.008,z));
+      }
+      break;
+    }
     case 'coconut': {
       const h = 9;
       const lean = 1.4;

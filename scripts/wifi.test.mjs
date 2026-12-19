@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {signalAt} from '../src/core/wifi.ts';
+const router={x:0,y:0}, target={x:12,y:0};
+const wall={a:{x:6,y:-5},b:{x:6,y:5},bulge:0,material:'concrete'};
+const direct=signalAt([router],[],'5')(target);
+const blocked=signalAt([router],[wall],'5')(target);
+assert.ok(direct>-67 && blocked<-75);
+assert.ok(signalAt([router],[wall],'2.4')(target)>blocked);
+assert.ok(signalAt([router,target],[wall],'5')(target)>direct);
+assert.equal(signalAt([router],[{...wall,a:{x:6,y:2}}],'5')(target),direct);

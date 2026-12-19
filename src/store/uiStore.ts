@@ -3,6 +3,7 @@ import type { Phase } from '../structure/elements';
 import type { Currency, MepKind, OpeningKind, PlantSpecies, Selection, TerrainKind, UnitSystem, Vec2 } from '../core/types';
 
 export type Tool =
+  | 'marquee'
   | 'select'
   | 'pan'
   | 'wall'
@@ -47,6 +48,8 @@ interface UIState {
   brushRadius: number;
   selection: Selection | null;
   /** Extra items picked with Shift-click, for grouping. */
+  wifiBand: '2.4'|'5';
+  wifiMode: 'single'|'all'|'off';
   multi: string[];
   activeLevelId: string;
   view: ViewMode;
@@ -86,6 +89,7 @@ export const useUI = create<UIState>((set, get) => ({
   terrainKind: 'grass',
   brushRadius: 1,
   selection: null,
+  wifiBand:'5', wifiMode:'single',
   multi: [],
   activeLevelId: '',
   view: '2d',
@@ -106,7 +110,7 @@ export const useUI = create<UIState>((set, get) => ({
   phase: 'all',
   xrayGround: false,
   showRoofs: true,
-  set: (p) => set(p),
+  set: (p) => set('selection' in p || 'activeLevelId' in p ? {multi:[], ...p} : p),
   setTool: (tool) => set({ tool, selection: tool === 'select' ? get().selection : null, multi: [] }),
   select: (selection) => set({ selection, multi: [] }),
   notify: (toast) => {

@@ -12,7 +12,7 @@ import { useSettings } from '../../store/uiStore';
 import { addLevel } from '../../store/actions';
 
 function PlantThumb({ species }: { species: PlantSpecies }) {
-  const [src, setSrc] = useState('');
+  const [src, setSrc] = useState<string>();
   useEffect(() => {
     let alive = true;
     plantThumbnail(species).then((u) => alive && setSrc(u));
@@ -20,6 +20,7 @@ function PlantThumb({ species }: { species: PlantSpecies }) {
       alive = false;
     };
   }, [species]);
+  if(src==="") return <div className="grid h-full place-items-center text-teal-600"><Trees size={26}/></div>;
   return src ? <img src={src} alt="" className="h-full w-full object-contain" draggable={false} /> : <div className="h-full w-full animate-pulse rounded bg-emerald-50 dark:bg-slate-800" />;
 }
 
@@ -52,7 +53,7 @@ export default function GardenPanel() {
                 }}
                 onClick={() => {
                   goGround();
-                  ui.set({ tool: active ? 'select' : 'plant', placePlant: p.id, selection: null });
+                  ui.set({ sidebarOpen:window.innerWidth>=768, tool: active ? 'select' : 'plant', placePlant: p.id, selection: null });
                 }}
                 data-tip={`${p.name} (${p.local}) · ~${formatLength(p.height, units)} tall`}
                 className={`tip flex flex-col overflow-hidden rounded-lg border text-left transition ${active ? 'border-emerald-500 ring-1 ring-emerald-500' : 'border-slate-200 hover:border-slate-300 dark:border-slate-700'}`}

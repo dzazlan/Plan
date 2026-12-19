@@ -60,6 +60,7 @@ export type ParamDef =
 
 export type FurnCategory =
   | 'Sofas'
+  | 'Island living & decor'
   | 'Stairs'
   | 'TVs & Media'
   | 'Beds'

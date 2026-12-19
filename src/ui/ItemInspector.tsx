@@ -1,8 +1,9 @@
+import {radio} from '../core/wifi';
 import { useState } from 'react';
 import { FlipHorizontal, Group as GroupIcon, Heart, Lock, Magnet, RotateCw, Ungroup, Unlock } from 'lucide-react';
 import { mutate } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
-import { groupItems, setItemParam, swapItemType, ungroupItem } from '../store/actions';
+import { duplicateSelection,deleteSelection,rotateSelection,groupItems, setItemParam, swapItemType, ungroupItem } from '../store/actions';
 import { useFavorites } from '../store/favorites';
 import type { Item, Project } from '../core/types';
 import { CATALOG, catalogEntry } from '../core/catalog';
@@ -130,6 +131,8 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
   const units = useSettings((s) => s.units);
   const currency = useSettings((s) => s.currency);
   const usdRate = useSettings((s) => s.usdRate);
+  const band=useUI(s=>s.wifiBand);
+  const mode=useUI(s=>s.wifiMode);
   const multi = useUI((s) => s.multi);
   const addFav = useFavorites((s) => s.add);
   const g = generatorFor(it.catalogId);
@@ -157,7 +160,21 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
 
   return (
     <>
-      <Select label="Type" value={it.catalogId} options={swapOptions(it)} onChange={(id) => swapItemType(it.id, id)} />
+      {multi.length>0 && <div className="space-y-2">
+      <Heading>{multi.length+1} selected</Heading>
+      <div className="grid grid-cols-2 gap-1">
+      <button className={btn} onClick={()=>groupItems([it.id,...multi])}><GroupIcon size={13}/>Group</button>
+      <button className={btn} onClick={duplicateSelection}>Duplicate</button>
+      <button className={btn} onClick={()=>rotateSelection(90)}>Rotate 90°</button>
+      <button className={btn} onClick={deleteSelection}>Delete set</button></div>
+      <p className="text-xs">Drag a selected item to move the set. Fields below edit the primary item.</p></div>}
+      {radio(it.catalogId)&&!multi.length&&<div className="space-y-2 text-xs">
+      <Heading>Wi-Fi coverage · 2D</Heading>
+      <div className="flex gap-1">{(['single','all','off'] as const).map((m,i)=><button key={m} className={btn+' '+(mode===m?btnOn:'')} onClick={()=>useUI.getState().set({wifiMode:m})}>{['This unit','All on floor','Hide'][i]}</button>)}</div>
+      <div className="flex gap-1">{(['2.4','5'] as const).map(b=><button key={b} className={btn+' '+(band===b?btnOn:'')} onClick={()=>useUI.getState().set({wifiBand:b})}>{b} GHz</button>)}</div>
+      <p><span className="text-emerald-600">●</span> Good　<span className="text-amber-500">●</span> Fair　<span className="text-rose-500">●</span> Weak</p>
+      <p>Estimated from distance and wall materials. Red below −75 dBm. Try moving the router or adding an access point. Openings and interference excluded. Verify on site.</p></div>}
+      <Select label="Type"  value={it.catalogId} options={swapOptions(it)} onChange={(id) => swapItemType(it.id, id)} />
 
       <Heading>Size & position</Heading>
       <div className="grid grid-cols-3 gap-2">
@@ -229,13 +246,9 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
         <button className={`${btn} ${favName !== null ? btnOn : ''}`} onClick={() => setFavName(favName === null ? it.name ?? catalogEntry(it.catalogId).name : null)}>
           <Heart size={13} /> Save favourite
         </button>
-        {it.groupId ? (
+        {it.groupId && !multi.length && (
           <button className={btn} onClick={() => ungroupItem(it.id)}>
             <Ungroup size={13} /> Ungroup ({groupCount})
-          </button>
-        ) : (
-          <button className={btn} disabled={!multi.length} onClick={() => groupItems([it.id, ...multi])} title="Shift-click other items in 2D, then group">
-            <GroupIcon size={13} /> {multi.length ? `Group ${multi.length + 1} items` : 'Group'}
           </button>
         )}
       </div>

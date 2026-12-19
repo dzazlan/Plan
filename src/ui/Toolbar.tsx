@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Columns2, Download, FilePlus2, FolderOpen, Hand, HelpCircle, Map as MapIcon, Moon, MousePointer2, Redo2, Save, Settings, Square, Sun, Undo2, Box, Circle } from 'lucide-react';
+import { BoxSelect, Columns2, Download, FilePlus2, FolderOpen, Hand, HelpCircle, Map as MapIcon, Moon, MousePointer2, Redo2, Save, Settings, Square, Sun, Undo2, Box, Circle } from 'lucide-react';
 import { useProject } from '../store/projectStore';
 import { useSettings, useUI, type ViewMode } from '../store/uiStore';
 import { IconButton, Segmented } from './common';
@@ -87,7 +87,11 @@ export default function Toolbar() {
       <IconButton title="Select" shortcut="V" active={ui.tool === 'select'} onClick={() => ui.setTool('select')}>
         <MousePointer2 size={18} />
       </IconButton>
-      <IconButton title="Pan" shortcut="H" active={ui.tool === 'pan'} onClick={() => ui.setTool('pan')}>
+      <IconButton title="Box select furniture" active={ui.tool==='marquee'} onClick={()=>{
+        ui.setTool(ui.tool==='marquee'?'select':'marquee');
+        ui.set({view:ui.view==='split'?'split':'2d',sidebarOpen:window.innerWidth>=768 && ui.sidebarOpen});
+      }}><BoxSelect size={18}/></IconButton>
+      <IconButton title="Pan"  shortcut="H" active={ui.tool === 'pan'} onClick={() => ui.setTool('pan')}>
         <Hand size={18} />
       </IconButton>
 

@@ -422,7 +422,7 @@ export function ItemHandles({ item, scale, onRotate, onResize }: { item: Item; s
 export function PlantShape({ plant, scale, selected, onDown }: { plant: Plant; scale: number; selected: boolean; onDown?: MouseHandler }) {
   const def = PLANTS_BY_ID[plant.species];
   const r = (def.canopy / 2) * plant.scale;
-  const n = plant.species === 'coconut' || plant.species === 'pandanus' ? 9 : plant.species === 'banana' || plant.species === 'papaya' ? 7 : 0;
+  const n = plant.species === 'coconut' || ['pandanus','areca','aloe','calathea','fern'].includes(plant.species) ? 9 : plant.species === 'banana' || plant.species === 'papaya' ? 7 : 0;
   return (
     <Group x={plant.x} y={plant.y} rotation={(plant.rotation * 180) / Math.PI} onMouseDown={onDown} onTouchStart={onDown}>
       {n > 0 ? (
@@ -438,8 +438,8 @@ export function PlantShape({ plant, scale, selected, onDown }: { plant: Plant; s
         <>
           <Circle radius={r} fill={tint(def.color, 0.55)} stroke={def.color} strokeWidth={1.5 / scale} dash={[3 / scale, 2 / scale]} />
           <Circle radius={r * 0.6} fill={tint(def.color, 0.45)} />
-          {['bougainvillea', 'hibiscus', 'frangipani'].includes(plant.species) &&
-            Array.from({ length: 6 }, (_, i) => <Circle key={i} x={Math.cos(i * 1.7) * r * 0.55} y={Math.sin(i * 2.3) * r * 0.55} radius={r * 0.1} fill={plant.species === 'frangipani' ? '#fff7d6' : plant.species === 'hibiscus' ? '#ef233c' : '#e0218a'} />)}
+          {['bougainvillea','hibiscus','frangipani','ixora','periwinkle','marigold'].includes(plant.species) &&
+            Array.from({ length: 6 }, (_, i) => <Circle key={i} x={Math.cos(i * 1.7) * r * 0.55} y={Math.sin(i * 2.3) * r * 0.55} radius={r * 0.1} fill={plant.species === 'frangipani' ? '#fff7d6' : def.color} />)}
           <Circle radius={r * 0.08} fill="#6b4a2f" />
         </>
       )}

@@ -1,10 +1,11 @@
+import WifiMap from './WifiMap';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Circle, Group, Image as KImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
 import { Compass as CompassIcon, Maximize, Minus, Plus, RotateCcw, RotateCw, X } from 'lucide-react';
 import { useProject, mutate, getProject } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
-import { createItem, groupMembers, moveJoinedEndpoint, useActiveLevelId } from '../store/actions';
+import { createItem, selectedItems, moveJoinedEndpoint, useActiveLevelId } from '../store/actions';
 import { wallSnapOn, wallSnapPose } from '../furniture/placement';
 import { favoriteById } from '../store/favorites';
 import { MEP_KINDS } from '../mep/mep';
@@ -319,11 +320,16 @@ export default function Editor2D() {
     const cur = ui().selection;
     if (ev.shiftKey && cur?.kind === 'item' && cur.id !== it.id) {
       // Shift-click picks extra items for grouping.
-      const m = ui().multi;
-      ui().set({ multi: m.includes(it.id) ? m.filter((x) => x !== it.id) : [...m, it.id] });
+      const picked=new Set([cur.id,...ui().multi]);
+      const peers=items.filter(i=>it.groupId?i.groupId===it.groupId:i.id===it.id);
+      const remove=picked.has(it.id);
+      for(const peer of peers)if(peer.id!==cur.id){if(remove)picked.delete(peer.id);else picked.add(peer.id)}
+      ui().set({multi:[...picked].filter(id=>id!==cur.id)});
       return;
     }
-    ui().select({ kind: 'item', id: it.id });
+    if(cur?.kind==='item' && multi.includes(it.id)){
+      ui().set({selection:{kind:'item',id:it.id},multi:[cur.id,...multi.filter(id=>id!==it.id)]});
+    }else if(cur?.id!==it.id) ui().select({ kind: 'item', id: it.id });
     const p = pointer()!;
     drag.current = { type: 'item-move', id: it.id, grab: sub(p, it), moved: false };
   };
@@ -434,6 +440,10 @@ export default function Editor2D() {
         setLengthInput(null);
         return;
       }
+      case 'marquee':
+        drag.current={type:'rect',start:raw};
+        setDraft({pts:[],rect:{a:raw,b:raw}});
+        return;
       case 'rect': {
         const s = doSnap(raw);
         drag.current = { type: 'rect', start: s.p };
@@ -702,7 +712,7 @@ export default function Editor2D() {
         startMutation(d);
         const target = sub(raw, d.grab);
         const cur = getProject().items.find((x) => x.id === d.id);
-        const lone = cur && !cur.groupId;
+        const lone = cur && !cur.groupId && !multi.length;
         const pose = cur && lone && wallSnapOn(cur) && !keys.current.alt ? wallSnapPose(walls, cur, target, 0.35) : null;
         const s = pose ?? alignItem(target, d.id);
         if (pose) setHover({ p: pose, kind: 'wall', guides: [] });
@@ -711,7 +721,7 @@ export default function Editor2D() {
           if (!it) return;
           const dx = s.x - it.x;
           const dy = s.y - it.y;
-          for (const m of groupMembers(p, it.id)) {
+          for (const m of selectedItems(p, it.id)) {
             m.x += dx;
             m.y += dy;
           }
@@ -813,7 +823,7 @@ export default function Editor2D() {
       case 'rect': {
         const s = doSnap(raw);
         setHover(s);
-        setDraft({ pts: [], rect: { a: d.start, b: s.p } });
+        setDraft({ pts: [], rect: { a: d.start, b: tool==='marquee'?raw:s.p } });
         return;
       }
       case 'measure': {
@@ -886,7 +896,13 @@ export default function Editor2D() {
       const x1 = Math.max(a.x, b.x);
       const y0 = Math.min(a.y, b.y);
       const y1 = Math.max(a.y, b.y);
-      if (x1 - x0 > 0.3 && y1 - y0 > 0.3) {
+      if(tool==='marquee'){
+        const hit=items.filter(i=>i.x>=x0&&i.x<=x1&&i.y>=y0&&i.y<=y1);
+        const groups=new Set(hit.filter(i=>i.groupId).map(i=>i.groupId));
+        const ids=items.filter(i=>hit.includes(i)||(i.groupId&&groups.has(i.groupId))).map(i=>i.id);
+        ui().set({tool:'select',selection:ids.length?{kind:'item',id:ids[0]}:null,multi:ids.slice(1)});
+        ui().notify(ids.length?ids.length+' items selected':'No item centres inside the box');
+      }else if (x1 - x0 > 0.3 && y1 - y0 > 0.3) {
         const ws = rectWalls(levelId, x0, y0, x1, y1, newWallDefaults());
         const r = makeRoom(levelId, [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], { name: `Room ${rooms.length + 1}` });
         mutate((p) => {
@@ -1159,6 +1175,7 @@ export default function Editor2D() {
             {rooms.map((r) => (
               <RoomShape key={r.id} room={r} scale={s} units={units} selected={selRoom?.id === r.id} onDown={onRoomDown(r)} dark={dark} />
             ))}
+            {selItem && !multi.length && <WifiMap source={selItem} items={items} walls={walls} rooms={rooms}/>}
             {ghostWalls.map((w) => (
               <WallShape key={w.id} wall={w} project={project} scale={s} selected={false} ghost />
             ))}
@@ -1663,6 +1680,7 @@ function ScaleBar({ scale, units }: { scale: number; units: 'hybrid' | 'metric' 
 }
 
 const HINTS: Record<string, string> = {
+  marquee: 'Drag around furniture centres · drag a selected item to move the set',
   select: 'Click to select · drag to move · Space/right-drag to pan · scroll to zoom',
   pan: 'Drag to pan the view',
   wall: 'Click to start a wall, click again for each corner · type a number for exact length · Shift = 15° lock · Alt = no snap · Esc/double-click to finish',
