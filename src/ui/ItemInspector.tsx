@@ -1,6 +1,6 @@
 import {preset,routers,applyRouter} from '../core/routers';
-import {radio} from '../core/wifi';
-import { useState } from 'react';
+import {radio,reference,signalAt,weakRooms} from '../core/wifi';
+import { useState,useMemo } from 'react';
 import { FlipHorizontal, Group as GroupIcon, Heart, Lock, Magnet, RotateCw, Ungroup, Unlock } from 'lucide-react';
 import { mutate } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
@@ -132,10 +132,24 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
   const units = useSettings((s) => s.units);
   const currency = useSettings((s) => s.currency);
   const usdRate = useSettings((s) => s.usdRate);
-  const requested=useUI(s=>s.wifiBand);
-  const mode=useUI(s=>s.wifiMode);
-  const model=preset(it);
-  const band=mode==='single'&&model?.single?'2.4':requested;
+  const requested = useUI((s) => s.wifiBand);
+  const mode = useUI((s) => s.wifiMode);
+  const model = preset(it);
+  const band = mode === 'single' && model?.single ? '2.4' : requested;
+  const ref = reference(it, band);
+  const weak = useMemo(() => {
+    if (!radio(it.catalogId) || mode === 'off') return [];
+    const sources =
+      mode === 'single' ? [it] : project.items.filter((i) => i.levelId === it.levelId && radio(i.catalogId));
+    return weakRooms(
+      project.rooms.filter((r) => r.levelId === it.levelId),
+      signalAt(
+        sources,
+        project.walls.filter((w) => w.levelId === it.levelId),
+        band,
+      ),
+    );
+  }, [it, project, mode, band]);
   const multi = useUI((s) => s.multi);
   const addFav = useFavorites((s) => s.add);
   const g = generatorFor(it.catalogId);
@@ -163,37 +177,164 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
 
   return (
     <>
-      {multi.length>0 && <div className="space-y-2">
-      <Heading>{multi.length+1} selected</Heading>
-      <div className="grid grid-cols-2 gap-1">
-      <button className={btn} onClick={()=>groupItems([it.id,...multi])}><GroupIcon size={13}/>Group</button>
-      <button className={btn} onClick={duplicateSelection}>Duplicate</button>
-      <button className={btn} onClick={()=>rotateSelection(90)}>Rotate 90°</button>
-      <button className={btn} onClick={deleteSelection}>Delete set</button></div>
-      <p className="text-xs">Drag a selected item to move the set. Fields below edit the primary item.</p></div>}
-      {radio(it.catalogId)&&!multi.length&&<div className="space-y-2 text-xs">
-      {it.catalogId==='net-router'&&<>
-        <Select label="Brand & model" value={String(it.customParams?.routerModel??'custom')}
-          options={[{value:'custom',label:'Custom router'},...Object.entries(routers).map(([value,m])=>({value,label:m.label}))]}
-          onChange={v=>upd(item=>applyRouter(item,v))}/>
-        {model&&<p>{model.standard} · {model.single?'2.4 GHz only':'Dual band'} · Approximate case size. Coverage uses generic radio assumptions.</p>}
-      </>}
-      <Heading>Wi-Fi coverage · 2D</Heading>
-      <div className="flex gap-1">{(['single','all','off'] as const).map((m,i)=><button key={m} className={btn+' '+(mode===m?btnOn:'')} onClick={()=>useUI.getState().set({wifiMode:m})}>{['This unit','All on floor','Hide'][i]}</button>)}</div>
-      <div className="flex gap-1">{(['2.4','5'] as const).filter(b=>b==='2.4'||!model?.single||mode!=='single').map(b=><button key={b} className={btn+' '+(band===b?btnOn:'')} onClick={()=>useUI.getState().set({wifiBand:b})}>{b} GHz</button>)}</div>
-      <p><span className="text-emerald-600">●</span> Good　<span className="text-amber-500">●</span> Fair　<span className="text-rose-500">●</span> Weak</p>
-      <p>Estimated from distance and wall materials. Red below −75 dBm. Try moving the router or adding an access point. Openings and interference excluded. Verify on site.</p></div>}
-      <Select label="Type"  value={it.catalogId} options={swapOptions(it)} onChange={(id) => swapItemType(it.id, id)} />
+      {multi.length > 0 && (
+        <div className="space-y-2">
+          <Heading>{multi.length + 1} selected</Heading>
+          <div className="grid grid-cols-2 gap-1">
+            <button className={btn} onClick={() => groupItems([it.id, ...multi])}>
+              <GroupIcon size={13} />
+              Group
+            </button>
+            <button className={btn} onClick={duplicateSelection}>
+              Duplicate
+            </button>
+            <button className={btn} onClick={() => rotateSelection(90)}>
+              Rotate 90°
+            </button>
+            <button className={btn} onClick={deleteSelection}>
+              Delete set
+            </button>
+          </div>
+          <p className="text-xs">Drag a selected item to move the set. Fields below edit the primary item.</p>
+        </div>
+      )}
+      {radio(it.catalogId) && !multi.length && (
+        <div className="space-y-2 text-xs">
+          {it.catalogId === 'net-router' && (
+            <>
+              <Select
+                label="Brand & model"
+                value={String(it.customParams?.routerModel ?? 'custom')}
+                options={[
+                  { value: 'custom', label: 'Custom router' },
+                  ...Object.entries(routers).map(([value, m]) => ({ value, label: m.label })),
+                ]}
+                onChange={(v) => upd((item) => applyRouter(item, v))}
+              />
+              {model && (
+                <p>
+                  {model.standard} · {model.single ? '2.4 GHz only' : 'Dual band'} · Approximate case size.
+                  Coverage uses editable example values.
+                </p>
+              )}
+            </>
+          )}
+          <Heading>Wi-Fi coverage · 2D</Heading>
+          <div className="flex gap-1">
+            {(['single', 'all', 'off'] as const).map((m, i) => (
+              <button
+                key={m}
+                className={btn + ' ' + (mode === m ? btnOn : '')}
+                onClick={() => useUI.getState().set({ wifiMode: m })}
+              >
+                {['This unit', 'All on floor', 'Hide'][i]}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-1">
+            {(['2.4', '5'] as const)
+              .filter((b) => b === '2.4' || !model?.single || mode !== 'single')
+              .map((b) => (
+                <button
+                  key={b}
+                  className={btn + ' ' + (band === b ? btnOn : '')}
+                  onClick={() => useUI.getState().set({ wifiBand: b })}
+                >
+                  {b} GHz
+                </button>
+              ))}
+          </div>
+          <p>
+            <span className="text-emerald-600">●</span> Good　<span className="text-amber-500">●</span> Fair　
+            <span className="text-rose-500">●</span> Weak
+          </p>
+          {mode !== 'off' && (
+            <>
+              {model?.single && band === '5' ? (
+                <p>This unit cannot transmit on 5 GHz.</p>
+              ) : (
+                <>
+                  <NumberInput
+                    key={ref.key}
+                    label={band + ' GHz at 1 m · ' + (ref.measured ? 'your value' : 'example')}
+                    value={ref.db}
+                    min={-90}
+                    max={-10}
+                    suffix="dBm"
+                    onChange={(v) => {
+                      if (v !== ref.db) setItemParam(it.id, ref.key, v);
+                    }}
+                  />
+                  <p>
+                    Enter a signal reading taken 1 m away with clear line of sight. Defaults are illustrative, not
+                    measured product performance.
+                  </p>
+                  {ref.measured && (
+                    <button
+                      className={btn}
+                      onClick={() =>
+                        upd((x) => {
+                          if (x.customParams) delete x.customParams[ref.key];
+                        })
+                      }
+                    >
+                      Reset example
+                    </button>
+                  )}
+                </>
+              )}
+              <b className="block">Estimated weak area</b>
+              {weak.length ? (
+                weak.map(({ room, percent }) => (
+                  <div key={room.id}>
+                    {room.name} · {percent}%
+                  </div>
+                ))
+              ) : (
+                <p>
+                  {project.rooms.some((r) => r.levelId === it.levelId)
+                    ? 'No weak samples detected.'
+                    : 'Draw rooms to compare weak areas.'}
+                </p>
+              )}
+            </>
+          )}
+          <p>
+            Estimated from distance and wall materials. Red below −75 dBm. Try moving the router or adding an
+            access point. Openings and interference excluded. Verify on site.
+          </p>
+        </div>
+      )}
+      <Select
+        label="Type"
+        value={it.catalogId}
+        options={swapOptions(it)}
+        onChange={(id) => swapItemType(it.id, id)}
+      />
 
       <Heading>Size & position</Heading>
       <div className="grid grid-cols-3 gap-2">
         <LengthInput label="Width" value={it.width} onChange={(v) => setDim('width', v)} />
         <LengthInput label="Depth" value={it.depth} onChange={(v) => setDim('depth', v)} />
         <LengthInput label="Height" value={it.height} onChange={(v) => setDim('height', v)} />
-        <LengthInput label="Elevation" min={-50} value={it.elevation} onChange={(v) => upd((x) => (x.elevation = v))} />
-        <NumberInput label="Rotation" suffix="°" value={Math.round(((((it.rotation * 180) / Math.PI) % 360) + 360) % 360)} onChange={(v) => upd((x) => (x.rotation = (v * Math.PI) / 180))} />
+        <LengthInput
+          label="Elevation"
+          min={-50}
+          value={it.elevation}
+          onChange={(v) => upd((x) => (x.elevation = v))}
+        />
+        <NumberInput
+          label="Rotation"
+          suffix="°"
+          value={Math.round(((((it.rotation * 180) / Math.PI) % 360) + 360) % 360)}
+          onChange={(v) => upd((x) => (x.rotation = (v * Math.PI) / 180))}
+        />
         <div className="flex items-end">
-          <button onClick={() => upd((x) => (x.rotation += Math.PI / 2))} className={`${btn} w-full`} title="Rotate 90°">
+          <button
+            onClick={() => upd((x) => (x.rotation += Math.PI / 2))}
+            className={`${btn} w-full`}
+            title="Rotate 90°"
+          >
             <RotateCw size={13} /> 90°
           </button>
         </div>
@@ -201,13 +342,25 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
         <LengthInput label="Y" min={-1e6} value={it.y} onChange={(v) => upd((x) => (x.y = v))} />
       </div>
       <div className="grid grid-cols-3 gap-1.5">
-        <button className={`${btn} ${it.lockAspect ? btnOn : ''}`} onClick={() => upd((x) => (x.lockAspect = !x.lockAspect))} title="Keep proportions when resizing">
+        <button
+          className={`${btn} ${it.lockAspect ? btnOn : ''}`}
+          onClick={() => upd((x) => (x.lockAspect = !x.lockAspect))}
+          title="Keep proportions when resizing"
+        >
           {it.lockAspect ? <Lock size={13} /> : <Unlock size={13} />} Ratio
         </button>
-        <button className={`${btn} ${it.flipped ? btnOn : ''}`} onClick={() => upd((x) => (x.flipped = !x.flipped))} title="Mirror left to right">
+        <button
+          className={`${btn} ${it.flipped ? btnOn : ''}`}
+          onClick={() => upd((x) => (x.flipped = !x.flipped))}
+          title="Mirror left to right"
+        >
           <FlipHorizontal size={13} /> Flip
         </button>
-        <button className={`${btn} ${snapping ? btnOn : ''}`} onClick={() => upd((x) => (x.wallSnap = !snapping))} title="Snap the back to the nearest wall while moving (hold Alt to move freely)">
+        <button
+          className={`${btn} ${snapping ? btnOn : ''}`}
+          onClick={() => upd((x) => (x.wallSnap = !snapping))}
+          title="Snap the back to the nearest wall while moving (hold Alt to move freely)"
+        >
           <Magnet size={13} /> Wall snap
         </button>
       </div>
@@ -238,21 +391,40 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
 
       <Heading>Price</Heading>
       <div className="grid grid-cols-2 gap-2">
-        <NumberInput label="Unit price (MVR)" min={0} step={50} value={it.price ?? def} onChange={(v) => upd((x) => (x.price = Math.max(0, v)))} />
+        <NumberInput
+          label="Unit price (MVR)"
+          min={0}
+          step={50}
+          value={it.price ?? def}
+          onChange={(v) => upd((x) => (x.price = Math.max(0, v)))}
+        />
         <Field label="In estimate">
-          <div className="py-1 text-sm text-slate-700 dark:text-slate-200">{formatMoney(it.price ?? def, currency, usdRate)}</div>
+          <div className="py-1 text-sm text-slate-700 dark:text-slate-200">
+            {formatMoney(it.price ?? def, currency, usdRate)}
+          </div>
         </Field>
       </div>
       {it.price !== undefined && (
-        <button className="text-[11px] text-cyan-700 hover:underline dark:text-cyan-400" onClick={() => upd((x) => delete x.price)}>
+        <button
+          className="text-[11px] text-cyan-700 hover:underline dark:text-cyan-400"
+          onClick={() => upd((x) => delete x.price)}
+        >
           Use typical price ({formatMoney(def, currency, usdRate)})
         </button>
       )}
 
-      <Select label="Level" value={it.levelId} options={project.levels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => upd((x) => (x.levelId = v))} />
+      <Select
+        label="Level"
+        value={it.levelId}
+        options={project.levels.map((l) => ({ value: l.id, label: l.name }))}
+        onChange={(v) => upd((x) => (x.levelId = v))}
+      />
 
       <div className="grid grid-cols-2 gap-1.5 pt-1">
-        <button className={`${btn} ${favName !== null ? btnOn : ''}`} onClick={() => setFavName(favName === null ? it.name ?? catalogEntry(it.catalogId).name : null)}>
+        <button
+          className={`${btn} ${favName !== null ? btnOn : ''}`}
+          onClick={() => setFavName(favName === null ? (it.name ?? catalogEntry(it.catalogId).name) : null)}
+        >
           <Heart size={13} /> Save favourite
         </button>
         {it.groupId && !multi.length && (
@@ -285,7 +457,11 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
           </button>
         </form>
       )}
-      {!it.groupId && !multi.length && <p className="text-[11px] text-slate-500">Shift-click other items in the plan to group them with this one.</p>}
+      {!it.groupId && !multi.length && (
+        <p className="text-[11px] text-slate-500">
+          Shift-click other items in the plan to group them with this one.
+        </p>
+      )}
     </>
   );
 }

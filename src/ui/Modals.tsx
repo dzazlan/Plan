@@ -3,7 +3,7 @@ import { Box, FileCode2, FileImage, FileText, Film, Image as ImageIcon, LayoutTe
 import { Modal, Button, Field, Segmented, Toggle, LengthInput, NumberInput } from './common';
 import { useSettings, useUI } from '../store/uiStore';
 import { useProject } from '../store/projectStore';
-import { TEMPLATES } from '../templates/templates';
+import { TEMPLATES,plotIdeas,plotHouse } from '../templates/templates';
 import { emptyProject } from '../core/factory';
 import { exportGLB, exportOBJ, exportPDF, exportPNG2D, exportPNG3D, exportSVG, pickVideoMime, startRecording, stopRecording } from '../io/exporters';
 import { useActiveLevelId } from '../store/actions';
@@ -113,9 +113,26 @@ export function SettingsModal() {
 }
 
 export function TemplatesModal() {
+  const [width, W] = useState('30'),
+    [depth, D] = useState('50');
+  const valid = +width >= 20 && +depth >= 30 && +width <= 500 && +depth <= 500;
+  const matches = plotIdeas
+    .map((idea, index) => ({ ...idea, index }))
+    .filter((t) => t.width <= +width && t.depth <= +depth)
+    .reverse();
   const set = useUI((s) => s.set);
   const load = useProject((s) => s.load);
   const choose = (build: () => ReturnType<typeof emptyProject>) => {
+    const current = useProject.getState().project;
+    if (
+      (current.walls.length ||
+        current.items.length ||
+        current.rooms.length ||
+        current.site.plot.length ||
+        current.plants.length) &&
+      !window.confirm('Replace the current project and clear undo history? Save a copy first if needed.')
+    )
+      return;
     const p = build();
     load(p);
     set({ showTemplates: false, selection: null, activeLevelId: p.levels[0].id });
@@ -123,21 +140,128 @@ export function TemplatesModal() {
   };
   return (
     <Modal title="Start a new plan" onClose={() => set({ showTemplates: false })} wide>
+      <div className="lagoon mb-4">
+        <small>ISLAND HOMES</small>
+        <h2>Find a layout for your land</h2>
+        <p>
+          Enter the street frontage and depth in feet. Select a layout to load a new furnished plan on your
+          rectangle.
+        </p>
+        <div className="flex gap-3 mt-3">
+          {[width, depth].map((v, i) => (
+            <label key={i} className="text-xs">
+              {i ? 'Depth' : 'Frontage'} (ft)
+              <input
+                className="block rounded-lg text-slate-900 bg-white mt-1 p-2 w-24"
+                type="number"
+                step="any"
+                min={i ? 30 : 20}
+                max={500}
+                value={v}
+                onChange={(e) => (i ? D : W)(e.target.value)}
+              />
+            </label>
+          ))}
+        </div>
+        {plotIdeas.map((t) => (
+          <button
+            key={t.name}
+            className="mr-1"
+            onClick={() => {
+              W(String(t.width));
+              D(String(t.depth));
+            }}
+          >
+            {t.width} × {t.depth}
+          </button>
+        ))}
+      </div>
+      <p className="mb-3 text-xs">
+        {valid
+          ? (+width * +depth).toLocaleString() +
+            ' sq ft · ' +
+            matches.length +
+            ' layouts fit. Sample boundaries and setbacks only. Check access and local rules. Click a card to replace the current project.'
+          : 'Enter 20–500 ft frontage and 30–500 ft depth.'}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mb-5">
+        {valid &&
+          matches.map((t) => {
+            const plan = plotHouse(t.index, +width, +depth);
+            const start = plan.site.plot[0];
+            return (
+              <button
+                key={t.name}
+                className="text-left rounded-xl border border-slate-300 dark:border-slate-700 p-3 hover:border-teal-500"
+                onClick={() => choose(() => plan)}
+              >
+                <svg
+                  className="w-full h-28 rounded-lg bg-teal-50 mb-2"
+                  viewBox={[start.x, start.y, +width * 0.3048, +depth * 0.3048].join(' ')}
+                >
+                  <polygon fill="#bde6ce" points={plan.site.plot.map((p) => p.x + ',' + p.y).join(' ')} />
+                  {plan.rooms.map((r) => (
+                    <polygon
+                      key={r.id}
+                      points={r.points.map((p) => p.x + ',' + p.y).join(' ')}
+                      fill={r.name === 'Bath' ? '#9fd5ee' : r.floorColor}
+                      stroke="#244849"
+                      strokeWidth=".085"
+                    />
+                  ))}
+                </svg>
+                {plan.items
+                  .filter((it) => it.elevation < 1)
+                  .map((it) => (
+                    <rect
+                      key={it.id}
+                      x={it.x - it.width / 2}
+                      y={it.y - it.depth / 2}
+                      width={it.width}
+                      height={it.depth}
+                      transform={'rotate(' + (it.rotation * 180) / Math.PI + ' ' + it.x + ' ' + it.y + ')'}
+                      fill={it.color}
+                      stroke="#374a47"
+                      strokeWidth=".035"
+                    />
+                  ))}
+                <b>{t.name}</b>
+                <div className="text-xs my-1">
+                  {plan.rooms.filter((r) => r.name.startsWith('Bedroom')).length} bedrooms · From {t.width} ×{' '}
+                  {t.depth} ft
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-300">{t.idea}</div>
+              </button>
+            );
+          })}
+      </div>
+      <h3 className="font-semibold mb-2">Other starting points</h3>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <button onClick={() => choose(() => emptyProject())} className="flex flex-col items-start gap-2 rounded-2xl border-2 border-dashed border-slate-300 p-4 text-left transition hover:border-cyan-500 hover:bg-cyan-50/50 dark:border-slate-600 dark:hover:bg-cyan-950/40">
+        <button
+          onClick={() => choose(() => emptyProject())}
+          className="flex flex-col items-start gap-2 rounded-2xl border-2 border-dashed border-slate-300 p-4 text-left transition hover:border-cyan-500 hover:bg-cyan-50/50 dark:border-slate-600 dark:hover:bg-cyan-950/40"
+        >
           <LayoutTemplate className="text-slate-400" />
           <div className="font-semibold text-slate-800 dark:text-white">Blank plan</div>
-          <div className="text-xs text-slate-500">Start from scratch, trace a photo, or draw your plot on the map.</div>
+          <div className="text-xs text-slate-500">
+            Start from scratch, trace a photo, or draw your plot on the map.
+          </div>
         </button>
         {TEMPLATES.map((t) => (
-          <button key={t.id} onClick={() => choose(t.build)} className="flex flex-col items-start gap-2 rounded-2xl border border-slate-200 p-4 text-left transition hover:border-cyan-500 hover:shadow-md dark:border-slate-700">
+          <button
+            key={t.id}
+            onClick={() => choose(t.build)}
+            className="flex flex-col items-start gap-2 rounded-2xl border border-slate-200 p-4 text-left transition hover:border-cyan-500 hover:shadow-md dark:border-slate-700"
+          >
             <Sparkles className="text-cyan-600" />
             <div className="font-semibold text-slate-800 dark:text-white">{t.name}</div>
             <div className="text-xs text-slate-500">{t.desc}</div>
           </button>
         ))}
       </div>
-      <p className="mt-3 text-xs text-slate-500">Loading a template replaces the current plan and clears undo history, so save your work first (Ctrl+S).</p>
+      <p className="mt-3 text-xs text-slate-500">
+        Loading a template replaces the current plan and clears undo history, so save your work first (Ctrl+S).
+      </p>
     </Modal>
   );
 }

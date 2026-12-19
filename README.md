@@ -112,3 +112,9 @@ Selecting a Wi-Fi router or ceiling access point shows a 2D estimate for this un
 Place a Wi-Fi router from MEP or Furnish and select **Brand & model** in its inspector. Choose TP-Link Archer AX55, Deco X20, TL-WR840N, ASUS RT-AX53U, MikroTik hAP ax² or GL.iNet Beryl AX. Custom router restores manual controls. Presets provide approximate case dimensions and styling. The TL-WR840N only contributes to 2.4 GHz. Actual signal and hardware revisions vary.
 
 Find the additional 18 coastal pieces under **Furnish → Island living & decor**. Existing gardens automatically use revised palm fronds and layered fruit-tree foliage.
+
+### Plot ideas and signal calibration
+
+Open Build → Templates and enter frontage and depth in feet. Eight example footprints start at 20 × 30 ft and go up to 50 × 80 ft. Choosing a card creates a rectangular plot at your entered size and replaces the current drawing. Open space may remain around a smaller layout. Setbacks, ventilation and access need local review.
+
+The router selector includes Huawei AX2, AX3, Mesh 3, WS5200 (new) and BE3 Pro. Approximate case dimensions vary by version. The initial 1 m signal values are example scenarios for comparison, not manufacturer or lab measurements. Enter a clear-line-of-sight reading from your device for each band. Readings are saved per router instance, model and band. The room list estimates the fraction below −75 dBm on a 10 × 10 sample grid clipped to each room.

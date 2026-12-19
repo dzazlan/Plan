@@ -12,6 +12,42 @@ interface Preset {
 
 // Approximate enclosure sizes, excluding antennas. Hardware revisions vary.
 export const routers: Record<string, Preset> = {
+  hax2: {
+    label: 'Huawei WiFi AX2',
+    standard: 'Wi-Fi 6 · AX1500',
+    mm: [258, 164, 29],
+    antennas: 4,
+    color: '#fafafa',
+  },
+  hax3: {
+    label: 'Huawei WiFi AX3',
+    standard: 'Wi-Fi 6 · AX3000',
+    mm: [225, 148, 45],
+    antennas: 4,
+    color: '#f7fafc',
+  },
+  hmesh3: {
+    label: 'Huawei WiFi Mesh 3',
+    standard: 'Wi-Fi 6 · AX3000 mesh',
+    mm: [70, 107, 174],
+    antennas: 0,
+    tower: true,
+    color: '#f6f7f8',
+  },
+  hws5200: {
+    label: 'Huawei WiFi WS5200 (new)',
+    standard: 'Wi-Fi 5 · AC1200',
+    mm: [205, 120, 34],
+    antennas: 4,
+    color: '#fafafa',
+  },
+  hbe3: {
+    label: 'Huawei WiFi BE3 Pro',
+    standard: 'Wi-Fi 7 · dual band',
+    mm: [178, 225, 60],
+    antennas: 4,
+    color: '#292e35',
+  },
   ax55: {
     label: 'TP-Link Archer AX55',
     standard: 'Wi-Fi 6 · AX3000',

@@ -1,3 +1,4 @@
+import {makeRoof} from '../structure/spec';
 import type { Item, OpeningKind, Project, Room, Vec2, Wall, WallMaterialId, FloorMaterialId, PlantSpecies, TerrainKind } from '../core/types';
 import { emptyProject, makeItem, makeLevel, makeOpening, makeRoom, makeWall } from '../core/factory';
 import { dist, uid } from '../core/geometry';
@@ -420,6 +421,180 @@ export function twoStoreyTemplate(): Project {
   w(roof.id, [0, D], [0, 0], par);
   p.items.push(makeItem(roof.id, 'parasol', 4, 4.5), makeItem(roof.id, 'sun-lounger', 6, 4.5), makeItem(roof.id, 'sun-lounger', 7, 4.5));
   return p;
+}
+
+export const plotIdeas = [
+  {
+    width: 20,
+    depth: 30,
+    cols: 1,
+    rows: 1,
+    name: 'Compact starter',
+    idea: 'Use a sliding bath door and a wall-mounted dining ledge to keep the entrance clear.',
+  },
+  {
+    width: 20,
+    depth: 40,
+    cols: 1,
+    rows: 2,
+    name: 'Narrow family home',
+    idea: 'Keep the bedrooms in line and use the side passage for daylight.',
+  },
+  {
+    width: 25,
+    depth: 40,
+    cols: 1,
+    rows: 2,
+    name: 'Breezeway cottage',
+    idea: 'Use the extra side strip for shaded windows and an outdoor drying line.',
+  },
+  {
+    width: 30,
+    depth: 40,
+    cols: 2,
+    rows: 1,
+    name: 'Garden pair',
+    idea: 'Keep both bedrooms at the rear and reserve the front garden for a joali.',
+  },
+  {
+    width: 30,
+    depth: 50,
+    cols: 2,
+    rows: 2,
+    name: 'Work from home',
+    idea: 'Three bedrooms plus a study. Compare router coverage in the rear office.',
+  },
+  {
+    width: 35,
+    depth: 50,
+    cols: 2,
+    rows: 2,
+    name: 'Family veranda',
+    idea: 'Shade the wider entry with a covered veranda and keep a path to the service wall.',
+  },
+  {
+    width: 40,
+    depth: 60,
+    cols: 2,
+    rows: 2,
+    name: 'Orchard house',
+    idea: 'Leave space for a fruit tree and a shaded outdoor dining area.',
+  },
+  {
+    width: 50,
+    depth: 80,
+    cols: 2,
+    rows: 2,
+    name: 'Island retreat',
+    idea: 'Set a cabana away from bedroom windows and keep room for a future guest pavilion.',
+  },
+];
+
+export function plotHouse(index: number, widthFt = plotIdeas[index].width, depthFt = plotIdeas[index].depth) {
+  const spec = plotIdeas[index];
+  const { cols, rows } = spec;
+  const b = new PlanBuilder(spec.name);
+  const W = ft(widthFt),
+    D = ft(depthFt);
+  const hall = 1.65;
+  const bw = Math.min([3.5, 3.55, 4, 3.55, 3.65, 3.95, 4.25, 4.55][index], (W - 1 - hall) / cols);
+  const bh = Math.min([3.6, 3.7, 4, 4.2, 3.9, 4, 4.15, 4.2][index], (D - 1.1 - 3.55) / rows);
+  const w = bw * cols + hall,
+    rear = bh * rows,
+    h = rear + Math.min(5.1, D - rear - 1.1);
+  const left = (W - w) / 2,
+    back = 0.5 + (D - h - 1.1) * 0.25;
+  b.p.site.plot = [
+    { x: -left, y: -back },
+    { x: W - left, y: -back },
+    { x: W - left, y: D - back },
+    { x: -left, y: D - back },
+  ];
+  b.p.site.setback = 0.4;
+  const ext = b.chain(
+    [
+      [0, 0],
+      [w, 0],
+      [w, h],
+      [0, h],
+    ],
+    {},
+    true,
+  );
+  const room = (name: string, x: number, y: number, dx: number, dy: number) =>
+    b.room(
+      name,
+      [
+        [x, y],
+        [x + dx, y],
+        [x + dx, y + dy],
+        [x, y + dy],
+      ],
+      name === 'Bath' ? 'tile-white' : name === 'Kitchen & lounge' ? 'tile-terrazzo' : 'wood-oak',
+    );
+  for (let col = 0; col < cols; col++) {
+    const x = col ? bw + hall : 0;
+    const divider = b.wall(col ? x : bw, 0, col ? x : bw, rear);
+    b.wall(x, rear, x + bw, rear);
+    for (let row = 0; row < rows; row++) {
+      const y = row * bh,
+        study = index === 4 && row === 0 && col === 1;
+      if (row) b.wall(x, y, x + bw, y);
+      b.open(divider, y + bh - 0.73, 'door-single', { width: 0.82, flip: !col });
+      b.open(col ? ext[1] : ext[3], col ? y + bh * 0.48 : h - y - bh * 0.48, 'window');
+      if (!row) b.open(ext[0], x + bw * 0.5, 'window');
+      room(
+        study ? 'Study' : 'Bedroom ' + (1 + row * cols + col - (index === 4 && row === 1 ? 1 : 0)),
+        x,
+        y,
+        bw,
+        bh,
+      );
+      if (study) {
+        b.item('desk-home', x + bw / 2, 0.48);
+        b.item('dining-chair', x + bw / 2, 1.23);
+        b.item('bookshelf', x + bw - 0.28, 2, -90);
+      } else {
+        b.item('bed-double', x + bw / 2, y + 1.2, 0, { width: 1.5, depth: 2.02 });
+        b.item('nightstand', x + bw / 2 - 0.99, y + 0.42, 0, { width: 0.4 });
+        b.item('wardrobe', x + (col ? bw - 0.93 : 0.93), y + bh - 0.36, 180, { width: 1.52, depth: 0.56 });
+      }
+      b.item('fan-ceiling', x + bw / 2, y + bh / 2);
+    }
+  }
+  const center = bw + hall / 2;
+  b.open(b.wall(bw, 2.15, bw + hall, 2.15), hall / 2, 'door-sliding', { width: 0.78 });
+  b.open(ext[0], center, 'window', { width: 0.75, sill: 1.65, height: 0.45 });
+  room('Bath', bw, 0, hall, 2.15);
+  room('Passage', bw, 2.15, hall, rear - 2.15);
+  b.item('toilet', bw + 0.44, 0.5);
+  b.item('shower', bw + 1.18, 0.5, 0, { width: 0.76, depth: 0.8 });
+  b.item('vanity', bw + 0.31, 1.51, 90, { width: 0.6, depth: 0.4 });
+  room('Kitchen & lounge', 0, rear, w, h - rear);
+  b.open(ext[2], w - center, 'door-single');
+  b.open(ext[2], w - 1.48, 'window-wide', { width: 1.7 });
+  b.open(ext[1], rear + 1.45, 'window');
+  b.item('sofa-3', 0.6, rear + 1.65, 90, { width: 2.05, depth: 0.85 });
+  b.item('coffee-table', 1.85, rear + 1.65, 90, { width: 1.04, depth: 0.55 });
+  b.item('fridge', w - 0.49, rear + 0.58);
+  b.item('k-sink', w - 0.4, rear + 1.66, -90, { width: 1.1 });
+  b.item('stove', w - 0.4, rear + 2.74, -90);
+  if (cols === 2) b.item('dining-table-4', w - 2.48, rear + 1.95);
+  b.item('coast-console', center - 1.55, rear + 0.3);
+  b.item('net-router', center - 1.55, rear + 0.3, 0, { elevation: 0.86 });
+  if (D - back - h > 2.8) b.plant('areca', 0.85, h + 1.46);
+  if (index === 5) b.item('joali-2', 1.6, h + 0.78);
+  if (index >= 6) b.plant('lime', w - 1.4, h + 2);
+  if (index === 7) b.item('coast-cabana', w / 2, h + 3);
+  b.p.roofs.push(
+    makeRoof(
+      b.level,
+      ext.map((w) => w.a),
+      index % 2 ? 'hip' : 'flat',
+      { overhang: 0.25 },
+    ),
+  );
+  return b.p;
 }
 
 export const TEMPLATES = [
