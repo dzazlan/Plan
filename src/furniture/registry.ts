@@ -1,3 +1,4 @@
+import {COASTAL} from './gen/coastal';
 import {ISLAND} from './gen/island';
 import type { Item } from '../core/types';
 import type { Generator, FurnCategory, ParamDef, ParamReader, Params, PartFinish, PlanCtx } from './types';
@@ -31,7 +32,7 @@ export const FURN_CATEGORIES: FurnCategory[] = [
   'Stairs',
 ];
 
-export const GENERATORS: Generator[] = [...JOALI, ...ISLAND, ...SOFAS, ...CHAIRS, ...TABLES, ...BEDS, ...STORAGE, ...MEDIA, ...KITCHEN, ...BATHROOM, ...FITTINGS, ...SERVICES, ...NETWORK, ...STAIRS];
+export const GENERATORS: Generator[] = [...JOALI, ...ISLAND, ...COASTAL, ...SOFAS, ...CHAIRS, ...TABLES, ...BEDS, ...STORAGE, ...MEDIA, ...KITCHEN, ...BATHROOM, ...FITTINGS, ...SERVICES, ...NETWORK, ...STAIRS];
 
 export const GEN_BY_ID: Record<string, Generator> = Object.fromEntries(GENERATORS.map((g) => [g.id, g]));
 

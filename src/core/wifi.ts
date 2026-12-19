@@ -1,3 +1,4 @@
+import {preset} from './routers.ts';
 import { wallPolyline, dist } from './geometry.ts';
 import type { Vec2, Wall } from './types';
 export const radio = (id: string) => id === 'net-router' || id === 'net-ap';
@@ -12,7 +13,7 @@ const loss = {
   plaster: 6,
   boundary: 12,
 };
-export function signalAt(sources: Vec2[], walls: Wall[], band: '2.4' | '5') {
+export function signalAt(sources: (Vec2 & Pick<import('./types').Item,'customParams'>)[], walls: Wall[], band: '2.4' | '5') {
   const barriers = walls.map((w) => {
     const pts = wallPolyline(w);
     return { loss: loss[w.material] ?? 7, edges: pts.slice(1).map((b, i) => ({ a: pts[i], b })) };
@@ -21,6 +22,7 @@ export function signalAt(sources: Vec2[], walls: Wall[], band: '2.4' | '5') {
   return (point: Vec2) => {
     let best = -Infinity;
     for (const source of sources) {
+      if (band==='5' && preset(source)?.single) continue;
       let db = (band === '5' ? -38 : -32) - 26 * Math.log10(Math.max(1, dist(source, point)));
       for (const wall of barriers) {
         if (db <= best) break;

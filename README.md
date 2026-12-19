@@ -106,3 +106,9 @@ Choose Box select furniture beside the arrow and drag across object centres. The
 Furnish → Island living & decor contains 21 additional objects. Small tabletop decorations use preset elevations. Adjust Elevation in the inspector to match your actual table.
 
 Selecting a Wi-Fi router or ceiling access point shows a 2D estimate for this unit or the strongest signal on this floor. Compare bands and try different positions. Green starts at −67 dBm, amber at −75 dBm and red indicates weaker reception. The model uses example signal levels, distance and per-material wall losses. It excludes doors, interference, floor penetration and device differences. Confirm actual coverage on site.
+
+### Router presets and coastal furnishings
+
+Place a Wi-Fi router from MEP or Furnish and select **Brand & model** in its inspector. Choose TP-Link Archer AX55, Deco X20, TL-WR840N, ASUS RT-AX53U, MikroTik hAP ax² or GL.iNet Beryl AX. Custom router restores manual controls. Presets provide approximate case dimensions and styling. The TL-WR840N only contributes to 2.4 GHz. Actual signal and hardware revisions vary.
+
+Find the additional 18 coastal pieces under **Furnish → Island living & decor**. Existing gardens automatically use revised palm fronds and layered fruit-tree foliage.

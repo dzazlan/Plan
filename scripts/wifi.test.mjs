@@ -8,3 +8,7 @@ assert.ok(direct>-67 && blocked<-75);
 assert.ok(signalAt([router],[wall],'2.4')(target)>blocked);
 assert.ok(signalAt([router,target],[wall],'5')(target)>direct);
 assert.equal(signalAt([router],[{...wall,a:{x:6,y:2}}],'5')(target),direct);
+const legacy={...router,customParams:{routerModel:'wr840'}};
+assert.equal(signalAt([legacy],[],'5')(target),-Infinity);
+assert.ok(Number.isFinite(signalAt([legacy],[],'2.4')(target)));
+assert.equal(signalAt([legacy,router],[],'5')(target),direct);

@@ -1,3 +1,4 @@
+import {preset} from '../core/routers';
 import { useMemo } from 'react';
 import { Image } from 'react-konva';
 import { useUI } from '../store/uiStore';
@@ -17,7 +18,8 @@ export default function WifiMap({
   rooms: Room[];
 }) {
   const mode = useUI((s) => s.wifiMode),
-    band = useUI((s) => s.wifiBand);
+    requested = useUI((s) => s.wifiBand);
+  const band = mode==='single' && preset(source)?.single ? '2.4' : requested;
   const map = useMemo(() => {
     if (!radio(source.catalogId) || mode === 'off') return null;
     const sources = mode === 'all' ? items.filter((i) => radio(i.catalogId)) : [source];

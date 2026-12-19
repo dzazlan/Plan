@@ -73,6 +73,47 @@ function frond(length: number, width: number, droop: number, color: string, r: (
   return prep(g, color, 0.25, r);
 }
 
+// Folded blades share a buffer so leaf detail doesn't multiply scene draw calls.
+function foliage(radius:number,color:string,r:()=>number,squash=1,palm=false){
+ const positions:number[]=[];
+ const V=THREE.Vector3;
+ function blade(root:THREE.Vector3,tip:THREE.Vector3,width:THREE.Vector3,bend:number){
+   const mid=root.clone().lerp(tip,.48);
+   mid.y+=bend;
+   const l=mid.clone().add(width),right=mid.clone().sub(width);
+   mid.y+=width.length()*.4;
+   for(const p of [root,l,mid,mid,l,tip,root,mid,right,mid,tip,right])positions.push(p.x,p.y,p.z);
+ }
+ if(palm){
+   const spine=(t:number)=>new V(0,radius*(.3*t-.77*t*t),-radius*t);
+   for(let i=0;i<28;i++){
+     const t=i/28;
+     const a=spine(t),b=spine(t+1/28);
+     blade(a,b,new V(radius*.009,0,0),0);
+     if(i<2)continue;
+     for(const side of [-1,1]){
+       const len=radius*(.16+r()*.055)*Math.sin(t*2.95);
+       const tip=a.clone().add(new V(side*len,-len*(.4+r()*.6),-radius*.094));
+       blade(a,tip,new V(0,radius*.007,radius*.023),len*.24);
+     }
+   }
+ }else{
+   for(let i=0;i<190;i++){
+     const theta=i*2.39996;
+     const y=r()*2-1, radial=Math.sqrt(1-y*y);
+     const dir=new V(Math.cos(theta)*radial,y*squash,Math.sin(theta)*radial);
+     const base=dir.clone().multiplyScalar(radius*(.49+.32*r()));
+     const end=dir.multiplyScalar(radius*(.9+.26*r()));
+     end.y-=radius*.14*squash;
+     blade(base,end,new V(-Math.sin(theta),r()*.6,Math.cos(theta)).multiplyScalar(radius*.098),radius*.09*squash);
+   }
+ }
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ geo.computeVertexNormals();
+ return prep(geo,color,.55,r);
+}
+
 function blob(radius: number, color: string, r: () => number, detail = 1, squash = 1): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(radius, detail);
   const pos = g.getAttribute('position');
@@ -115,7 +156,7 @@ export function buildPlantGeometry(species: PlantSpecies): THREE.BufferGeometry 
         const a=i*2.4, reach=h*(.28-i*.016);
         const x=Math.cos(a)*reach,z=Math.sin(a)*reach,y=h*(.49+i*.034);
         parts.push(trunkAlong([new V(0,h*(.25+i*.025),0),new V(x*.7,y*.77,z*.7),new V(x,y,z)],h*.012,.012,'#785638',7));
-        parts.push(place(blob(h*.15,i%3?'#367636':'#518c32',r,1,.86),x,y,z));
+        parts.push(place(foliage(h*.17,i%3?'#367636':'#518c32',r,.86),x,y,z));
         for(let j=0;j<15;j++){
           const theta=a+j*2.4,dx=x+Math.sin(theta)*h*.116,dz=z+Math.cos(theta)*h*.116;
           parts.push(place(frond(h*.071,h*.03,.7,j%2?'#5c983e':'#2f6930',r),dx,y+(r()-.5)*h*.19,dz,theta,.38));
@@ -134,7 +175,7 @@ export function buildPlantGeometry(species: PlantSpecies): THREE.BufferGeometry 
         if(palm)parts.push(trunkAlong([new THREE.Vector3(x*.4,0,z*.4),new THREE.Vector3(x,y,z)],.046,.028,'#9d994a',8));
         for(let i=0;i<16;i++){
           const len=(palm?1.12:aloe?.49:fern?.65:.94)*(.74+r()*.26);
-          const leaf=frond(len,palm?.18:fern?.14:aloe?.09:.27,aloe?.05:.46,aloe?'#66978a':i%2?'#448634':'#78ab4d',r);
+          const leaf=palm?foliage(len,i%2?"#518039":"#77a94a",r,1,true):frond(len,palm?.18:fern?.14:aloe?.09:.27,aloe?.05:.46,aloe?'#66978a':i%2?'#448634':'#78ab4d',r);
           parts.push(place(leaf,x,y,z,i*2.4+a,.44+i*.06));
         }
       }
@@ -174,7 +215,7 @@ export function buildPlantGeometry(species: PlantSpecies): THREE.BufferGeometry 
       for (let i = 0; i < nf; i++) {
         const a = (i / nf) * Math.PI * 2 + r() * 0.3;
         const up = i % 2 ? 0.15 : -0.25;
-        const f = frond(3.6 + r() * 0.8, 0.9, 0.5 + r() * 0.3, i % 4 === 0 ? '#5f8f2e' : '#3f8f3a', r);
+        const f = foliage(3.1+r()*.87,i%4===0?'#84933a':'#397237',r,1,true);
         parts.push(place(f, top.x, top.y, top.z, a, up));
       }
       for (let i = 0; i < 6; i++) {
@@ -216,7 +257,9 @@ export function buildPlantGeometry(species: PlantSpecies): THREE.BufferGeometry 
       for (let i = 0; i < 11; i++) {
         const a = r() * Math.PI * 2;
         const d = r() * 2.0;
-        parts.push(place(blob(1.3 + r() * 0.6, i % 3 ? '#2f7a34' : '#3d8a3a', r, 1), Math.cos(a) * d, 5.2 + r() * 2, Math.sin(a) * d));
+        const y=5.2+r()*2;
+        parts.push(trunkAlong([new THREE.Vector3(0,3.5,0),new THREE.Vector3(Math.cos(a)*d*.65,y*.8,Math.sin(a)*d*.65),new THREE.Vector3(Math.cos(a)*d,y,Math.sin(a)*d)],.1,.024,'#6a5540',7));
+        parts.push(place(foliage(1.3 + r() * 0.6, i % 3 ? '#2f7034' : '#508a39', r), Math.cos(a) * d, y, Math.sin(a) * d));
       }
       flowers(parts, new THREE.Vector3(0, 5.6, 0), 2.6, 12, '#a3c34a', r, 0.18);
       break;
@@ -305,7 +348,7 @@ export function buildPlantGeometry(species: PlantSpecies): THREE.BufferGeometry 
           const a = (i / 7) * Math.PI * 2 + ti * 0.7;
           const d = spread * (0.3 + r() * 0.25);
           const col = r() < 0.15 ? '#b5532a' : r() < 0.5 ? '#3a7d2e' : '#2f6f28';
-          parts.push(place(blob(spread * 0.32, col, r, 1, 0.35), Math.cos(a) * d, y + 0.2, Math.sin(a) * d));
+          parts.push(place(foliage(spread * 0.32, col, r, 0.35), Math.cos(a) * d, y + 0.2, Math.sin(a) * d));
         }
       });
       break;

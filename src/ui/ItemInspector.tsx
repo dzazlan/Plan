@@ -1,3 +1,4 @@
+import {preset,routers,applyRouter} from '../core/routers';
 import {radio} from '../core/wifi';
 import { useState } from 'react';
 import { FlipHorizontal, Group as GroupIcon, Heart, Lock, Magnet, RotateCw, Ungroup, Unlock } from 'lucide-react';
@@ -131,8 +132,10 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
   const units = useSettings((s) => s.units);
   const currency = useSettings((s) => s.currency);
   const usdRate = useSettings((s) => s.usdRate);
-  const band=useUI(s=>s.wifiBand);
+  const requested=useUI(s=>s.wifiBand);
   const mode=useUI(s=>s.wifiMode);
+  const model=preset(it);
+  const band=mode==='single'&&model?.single?'2.4':requested;
   const multi = useUI((s) => s.multi);
   const addFav = useFavorites((s) => s.add);
   const g = generatorFor(it.catalogId);
@@ -169,9 +172,15 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
       <button className={btn} onClick={deleteSelection}>Delete set</button></div>
       <p className="text-xs">Drag a selected item to move the set. Fields below edit the primary item.</p></div>}
       {radio(it.catalogId)&&!multi.length&&<div className="space-y-2 text-xs">
+      {it.catalogId==='net-router'&&<>
+        <Select label="Brand & model" value={String(it.customParams?.routerModel??'custom')}
+          options={[{value:'custom',label:'Custom router'},...Object.entries(routers).map(([value,m])=>({value,label:m.label}))]}
+          onChange={v=>upd(item=>applyRouter(item,v))}/>
+        {model&&<p>{model.standard} · {model.single?'2.4 GHz only':'Dual band'} · Approximate case size. Coverage uses generic radio assumptions.</p>}
+      </>}
       <Heading>Wi-Fi coverage · 2D</Heading>
       <div className="flex gap-1">{(['single','all','off'] as const).map((m,i)=><button key={m} className={btn+' '+(mode===m?btnOn:'')} onClick={()=>useUI.getState().set({wifiMode:m})}>{['This unit','All on floor','Hide'][i]}</button>)}</div>
-      <div className="flex gap-1">{(['2.4','5'] as const).map(b=><button key={b} className={btn+' '+(band===b?btnOn:'')} onClick={()=>useUI.getState().set({wifiBand:b})}>{b} GHz</button>)}</div>
+      <div className="flex gap-1">{(['2.4','5'] as const).filter(b=>b==='2.4'||!model?.single||mode!=='single').map(b=><button key={b} className={btn+' '+(band===b?btnOn:'')} onClick={()=>useUI.getState().set({wifiBand:b})}>{b} GHz</button>)}</div>
       <p><span className="text-emerald-600">●</span> Good　<span className="text-amber-500">●</span> Fair　<span className="text-rose-500">●</span> Weak</p>
       <p>Estimated from distance and wall materials. Red below −75 dBm. Try moving the router or adding an access point. Openings and interference excluded. Verify on site.</p></div>}
       <Select label="Type"  value={it.catalogId} options={swapOptions(it)} onChange={(id) => swapItemType(it.id, id)} />
@@ -208,7 +217,7 @@ export function ItemInspector({ item: it, project }: { item: Item; project: Proj
         </button>
       )}
 
-      {g?.params && g.params.length > 0 && (
+      {!model && g?.params && g.params.length > 0 && (
         <>
           <Heading>Options</Heading>
           {g.params.map((d) => (

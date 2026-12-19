@@ -1,3 +1,4 @@
+import {routers} from '../../core/routers';
 import type { Generator } from '../types';
 import { PT, R, L, C, box, opt } from '../common';
 import { glowMaterial } from '../finishes';
@@ -125,7 +126,7 @@ export const NETWORK: Generator[] = [
     id: 'net-router',
     name: 'Wi-Fi router',
     category: 'Network & Data',
-    tags: 'wifi wireless router modem mesh gateway internet',
+    tags: 'wifi wireless router modem mesh gateway internet '+Object.values(routers).map(m=>m.label).join(' '),
     size: [0.22, 0.15, 0.04],
     elevation: 0.75,
     parts: [PT.body('plastic', '#f8fafc', 'Case'), PT.custom('ant', 'Antennas', 'plastic', '#111827')],
@@ -141,16 +142,20 @@ export const NETWORK: Generator[] = [
     },
     build: (c) => {
       if (c.s('style') === 'mesh') {
-        c.k.soft(c.w, c.h, c.d, 0, 0, 0, c.mat('body'), 0.03);
+        if(c.item.customParams?.routerModel==='x20'){
+          c.k.cyl(c.w/2,c.w/2,c.h,0,0,0,c.mat('body'),48).scale.z=c.d/c.w;
+          c.k.cyl(c.w*.44,c.w*.44,.002,0,c.h,0,PORT(),48).scale.z=c.d/c.w;
+        }else c.k.soft(c.w, c.h, c.d, 0, 0, 0, c.mat('body'), 0.03);
         c.k.box(0.006, 0.006, 0.003, 0, c.h * 0.85, c.d / 2, LED_BLUE());
         return;
       }
       c.k.soft(c.w, c.h, c.d, 0, 0, 0, c.mat('body'), 0.012);
       for (let i = 0; i < 5; i++) c.k.box(0.006, 0.005, 0.003, -c.w * 0.3 + i * 0.025, c.h * 0.55, c.d / 2, i === 0 ? LED_BLUE() : LED_GREEN());
+      for(let j=0;j<12;j++) c.k.box(.002,.001,c.d*.35,(j-5.5)*c.w*.055,c.h,-c.d*.15,PORT());
       const n = c.n('antennas');
       for (let i = 0; i < n; i++) {
         const x = -c.w / 2 + 0.02 + ((c.w - 0.04) * i) / Math.max(1, n - 1);
-        c.k.box(0.012, 0.16, 0.006, n === 1 ? 0 : x, c.h, -c.d / 2 + 0.01, c.mat('ant'));
+        c.k.box(0.012, Math.min(.16,c.w*.72), 0.006, n === 1 ? 0 : x, c.h, -c.d / 2 + 0.01, c.mat('ant'));
       }
     },
     plan: (c) => (c.s('style') === 'mesh' ? [C(0, 0, c.w / 2), C(0, 0, c.w / 5, '#38bdf8')] : [box(c.w, c.d, 0.01), L(arcPts3(0, 0, 0.05)), L(arcPts3(0, 0, 0.08)), C(0, 0.01, 0.012, '#38bdf8')]),
