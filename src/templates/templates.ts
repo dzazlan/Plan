@@ -582,7 +582,7 @@ export function plotHouse(index: number, widthFt = plotIdeas[index].width, depth
   if (cols === 2) b.item('dining-table-4', w - 2.48, rear + 1.95);
   b.item('coast-console', center - 1.55, rear + 0.3);
   b.item('net-router', center - 1.55, rear + 0.3, 0, { elevation: 0.86 });
-  if (D - back - h > 2.8) b.plant('areca', 0.85, h + 1.46);
+  if (D - back - h > 2.8) b.plant('areca', 0.85, h + 2, 0.78);
   if (index === 5) b.item('joali-2', 1.6, h + 0.78);
   if (index >= 6) b.plant('lime', w - 1.4, h + 2);
   if (index === 7) b.item('coast-cabana', w / 2, h + 3);

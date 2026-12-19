@@ -7,7 +7,8 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { Building2, Eye, Footprints, Home, Layers, Lightbulb, Orbit, Ruler, ScanEye, Sun } from 'lucide-react';
 import { useProject, getProject } from '../store/projectStore';
 import { useSettings, useUI } from '../store/uiStore';
-import { useActiveLevelId } from '../store/actions';
+import { uncoveredRoof } from "../structure/roof";
+import { useActiveLevelId, retraceRoof } from '../store/actions';
 import type { Project } from '../core/types';
 import { boundsOf } from '../core/geometry';
 import { sunPosition, sunVector, formatHour, sunTimes } from '../core/sun';
@@ -445,6 +446,7 @@ export default function View3D() {
   const activeLevel = project.levels.find((l) => l.id === activeId) ?? project.levels[0];
   const set = useUI((s) => s.set);
   const showRoofs = useUI((s) => s.showRoofs);
+  const gap = useMemo(()=>uncoveredRoof(project,activeId),[project,activeId]);
   const xrayGround = useUI((s) => s.xrayGround);
   const pos = sunPosition(project.site.lat, project.site.lng, settings.month, settings.day, settings.hour);
   const times = sunTimes(project.site.lat, project.site.lng, settings.month, settings.day);
@@ -473,6 +475,12 @@ export default function View3D() {
         {cameraMode === 'orbit' ? <OrbitRig key="orbit" project={project} /> : <WalkControls key={`walk-${activeLevel.id}`} eye={eyeHeight} floorY={activeLevel.elevation} />}
       </Canvas>
 
+      {showRoofs && gap && (
+        <div className="absolute bottom-16 left-3 rounded-xl bg-slate-900 px-3 py-2 text-xs text-white shadow">
+          Part of a room extends beyond the roof.
+          <button className="ml-2 rounded bg-teal-200 px-2 py-1 font-semibold text-teal-950" onClick={()=>retraceRoof(gap.id)}>Fit roof to walls</button>
+        </div>
+      )}
       {/* 3D toolbar */}
       <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white/90 p-1 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-800/90">
         <Btn active={cameraMode === 'orbit'} title="Orbit / aerial view" onClick={() => set({ cameraMode: 'orbit' })}>

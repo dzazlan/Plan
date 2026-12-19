@@ -1,5 +1,5 @@
 import type { Project, Roof, Vec2 } from '../core/types';
-import { boundsOf, cross, dist, dot, norm, offsetPolygon, perp, polygonArea, sub, triangulate } from '../core/geometry';
+import { boundsOf, cross, dist, dot, norm, offsetPolygon, pointInPolygon, closestPointOnSegment, perp, polygonArea, sub, triangulate } from '../core/geometry';
 
 /**
  * Roof surfaces are a height field over the eave outline.
@@ -184,7 +184,8 @@ function clipHalf(poly: Vec2[], f: (p: Vec2) => number): Vec2[] {
       out.push({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
     }
   }
-  return out;
+  // A cut through a vertex can emit the same point twice and stall ear clipping.
+  return out.filter((p,i)=>dist(p,out[(i+1)%out.length])>1e-9);
 }
 
 const centroidOf = (pts: Vec2[]) => ({ x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length });
@@ -213,6 +214,39 @@ function splitByPlanes(m: RoofModel, piece: Vec2[]): Vec2[][] {
   return parts;
 }
 
+// Convex roofs are the lower envelope of their active planes. Clip each
+// face once, avoiding duplicate vertices at grid/hip intersections.
+function convexFaces(m: RoofModel): Vec2[][] | null {
+  const F = m.footprint;
+  if (F.length > 64 || F.some((a,i) => {
+    const b = F[(i+1)%F.length], c = F[(i+2)%F.length];
+    return cross(sub(b,a),sub(c,b)) <= 1e-9;
+  })) return null;
+  const triangles: Vec2[][] = [];
+  for (let i=0;i<F.length;i++) {
+    if (m.gable[i]) continue;
+    let face = m.eave;
+    for (let j=0;j<F.length && face.length;j++) {
+      if (i===j || m.gable[j]) continue;
+      face = clipHalf(face, p => m.plane(j,p)-m.plane(i,p));
+    }
+    for (let k=2;k<face.length;k++) {
+      const tri = [face[0],face[k-1],face[k]];
+      if (Math.abs(polygonArea(tri))>1e-10) triangles.push(tri);
+    }
+  }
+  return triangles;
+}
+
+export function uncoveredRoof(project: Project, levelId: string) {
+  const roofs = project.roofs.filter(r => r.levelId===levelId);
+  if (roofs.length !== 1) return;
+  const eave = roofModel(roofBase(project,roofs[0]), roofs[0]).eave;
+  const outside = (p: Vec2) => !pointInPolygon(p,eave) &&
+    !eave.some((a,i)=>closestPointOnSegment(p,a,eave[(i+1)%eave.length]).d<.01);
+  if (project.rooms.some(r=>r.levelId===levelId && r.floor!=='deck' && r.points.some(outside))) return roofs[0];
+}
+
 /** Plan triangles covering the eave outline on a fine grid (so ridges and hips come out crisp). */
 export function roofPlanTriangles(m: RoofModel): Vec2[][] {
   const E = m.eave;
@@ -223,6 +257,8 @@ export function roofPlanTriangles(m: RoofModel): Vec2[][] {
     for (let i = 0; i < idx.length; i += 3) tris.push([E[idx[i]], E[idx[i + 1]], E[idx[i + 2]]]);
     return tris;
   }
+  const exact = convexFaces(m);
+  if (exact) return exact;
   const c = cellSize(E);
   const b = boundsOf(E);
   const tris: Vec2[][] = [];

@@ -354,7 +354,9 @@ export default function Editor2D() {
   };
   const onRoofDown = (r: Roof) => (e: KEvt) => {
     if (!canSelect || !begin(e)) return;
+    const editing = phase === 'roof' || structureTab || (selection?.kind==='roof' && selection.id===r.id);
     ui().select({ kind: 'roof', id: r.id });
+    if (!editing) return;
     drag.current = { type: 'roof-move', id: r.id, start: pointer()!, pts: r.points.map((q) => ({ ...q })), moved: false };
   };
   /** Snaps a pillar to wall corners / wall lines and turns it to follow the wall. */
